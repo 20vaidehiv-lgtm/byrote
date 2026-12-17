@@ -10,6 +10,7 @@ import { unifiedDiff } from "../repair/repair.js";
 import { validate } from "../schema.js";
 import type { DraftRow, Store } from "../store.js";
 import type { Approval, Investigation, Json, Run, Step, Trace, Trigger, VerificationReport, WorkflowVersion } from "../types.js";
+import { assertTrigger } from "../triggers/check.js";
 import { checkSignature, hookPayload } from "../triggers/webhook.js";
 import { VERSION } from "../version.js";
 import { TENANT_ID, type Platform, type TenantSettings } from "./platform.js";
@@ -154,6 +155,10 @@ export function createPlatformServer(platform: Platform, options: ServerOptions)
   route("POST", t("/code-first/{id}/send"), async (platform, request) => {
     if (options.approverKey && !request.approver) throw new ByroteError("FORBIDDEN", "sending a draft's writes needs the approver key");
     const { by, trigger } = (request.body ?? {}) as { by?: string; trigger?: Trigger };
+    // The approver key decides; it does not configure. A trigger says when the version runs from now on, and that is the API key's to set.
+    if (request.approver && trigger != null) throw new ByroteError("FORBIDDEN", "the approver key cannot set a trigger: send without one, and set it with the API key through PUT /workflows/{name}/trigger");
+    // Checked before the draft is claimed: found later, the writes would have gone out for a version that cannot be compiled.
+    if (trigger != null) assertTrigger(trigger);
     if (!by) throw new ByroteError("INPUT_INVALID", "send { by: <who confirmed the writes> }");
     const byrote = await project(platform, request);
     const { store } = byrote;
@@ -221,6 +226,7 @@ export function createPlatformServer(platform: Platform, options: ServerOptions)
     const { trace_id: traceId, trace_ids: traceIds, only, trigger } = (request.body ?? {}) as { trace_id?: string; trace_ids?: string[]; only?: boolean; trigger?: Trigger };
     const refs = [...(traceId ? [traceId] : []), ...(Array.isArray(traceIds) ? traceIds.map(String) : [])];
     if (refs.length === 0) throw new ByroteError("INPUT_INVALID", "send { trace_id } or { trace_ids }");
+    if (trigger != null) assertTrigger(trigger);
     for (const ref of refs) await byrote.trace(ref);
     return job(byrote, "compile", { trace_ids: refs }, async () => {
       const result = await byrote.compile(refs, { name: request.params.name!, ...(only === true ? { only: true } : {}), ...(trigger ? { trigger } : {}) });
@@ -330,7 +336,10 @@ export function createPlatformServer(platform: Platform, options: ServerOptions)
   route("GET", t("/runs"), async (platform, request) => {
     const workflow = request.query.get("workflow") ?? undefined;
     const status = (request.query.get("status") ?? undefined) as Run["status"] | undefined;
-    const limit = Math.min(Number(request.query.get("limit") ?? 50) || 50, 500);
+    const asked = request.query.get("limit");
+    if (asked !== null && !/^-?\d+$/.test(asked)) return { status: 400, body: problem(400, "INPUT_INVALID", `limit must be a whole number, not ${JSON.stringify(asked)}; it is kept between 1 and 500`) };
+    // Kept between 1 and 500. SQLite reads LIMIT -1 as no limit at all, and Postgres refuses it.
+    const limit = Math.min(Math.max(Number(asked ?? 50), 1), 500);
     const runs = await (await project(platform, request)).store.listRuns({ ...(workflow ? { workflow } : {}), ...(status ? { status } : {}), limit });
     return { body: { items: runs.map(runOut), next_cursor: null } };
   });
@@ -360,9 +369,8 @@ export function createPlatformServer(platform: Platform, options: ServerOptions)
     return { body: { trigger: (await byrote.version(request.params.name!)).envelope.trigger as unknown as Json, source: "version" } };
   });
   route("PUT", t("/workflows/{name}/trigger"), async (platform, request) => {
-    const trigger = (request.body ?? {}) as Trigger;
-    if (!["manual", "cron", "poll", "webhook"].includes(trigger.type)) throw new ByroteError("INPUT_INVALID", "trigger.type: manual, cron, poll or webhook");
-    if (trigger.type === "cron" && typeof trigger.schedule !== "string") throw new ByroteError("INPUT_INVALID", "a cron trigger needs a schedule");
+    const trigger: unknown = request.body;
+    assertTrigger(trigger);
     await (await project(platform, request)).version(request.params.name!);
     const settings = await platform.settings(request.params.tenant!);
     await platform.putSettings(request.params.tenant!, { ...settings, triggers: { ...settings.triggers, [request.params.name!]: trigger } });

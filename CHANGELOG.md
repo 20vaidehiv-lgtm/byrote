@@ -15,6 +15,9 @@
 - `byrote --help | head` ends quietly instead of printing an `EPIPE` trace. Docs: the README links the server, platform and protocol docs from fig. 07, the platform guide says `pip install byrote` and reproduces its timings from the `v0.2.0` tag, and the link to importing a past session works on GitHub.
 
 - Releases: every action in the release workflow is pinned to a commit. The package is built and tested in a job that holds no token; the jobs that publish to npm and PyPI download that artifact and run nothing from the repository, and no job has more than the one permission it needs.
+- Fixed: a project whose runtime could not start, because a tool server or the database was down, kept that failure for as long as the process lived: every later run, resume and trigger of that tenant got the same error until a restart. The next call now starts it again.
+- Fixed: `GET /runs?limit=-1` returned every run of the tenant on SQLite, where a negative limit means none, and was a 500 on Postgres. `limit` is kept between 1 and 500, and a value that is not a whole number is a 400.
+- `byrote serve` listens on 127.0.0.1 by default, as `byrote server` does; it used to listen on every interface. `--host` or `BYROTE_HOST` sets another address, and the Docker image sets 0.0.0.0. Set one where a proxy, a probe or a webhook sender on another machine reaches the port. `Worker.start(port, host)` takes the address too.
 ### Security
 
 - A tenant's module could stop the whole server: a result JSON cannot hold, such as a function, or a message forged through `Object.prototype.toJSON`, threw outside any catch on both isolated-vm and QuickJS. Every message from the sandbox is now checked field by field and parsed under a catch; a bad one fails that run with `SCRIPT_ERROR`, and nothing else.
@@ -35,7 +38,8 @@
 - A check with no pattern in it could hold the server as well: `uniqueItems` on a list of 30,000 objects takes seconds. Every check of a value against a schema now gets the 250 ms a pattern had.
 - A tenant could raise its own sandbox limits through `PUT /config`. The operator's `limits` are now the ceiling: a higher value is refused, one already stored is lowered, and a version compiled under higher limits runs under the operator's.
 - The type-checker could be made to read files on the server: `typeof import("/path")` and `/// <reference path>` resolved on disk, and what they found came back in the error text. It now reads the workflow, its tool types and TypeScript's own library, nothing else, and both forms are refused as imports.
-- A poll trigger set through the API without `everySeconds` polled every millisecond. It is required, a whole number of seconds, 1 or more.
+- A poll trigger without `everySeconds`, or with more seconds than a timer can hold (2,147,483, about 24 days), polled every millisecond. A trigger is now checked wherever it comes in: the config, the trigger route, a compile, a draft that is sent, the CLI and the library. A poll interval is a whole number of seconds from 1 to 2,147,483, and a cron schedule and its time zone have to be readable. A version already stored with a trigger that cannot be armed is left unarmed, and `byrote serve` and `byrote server` say so; a schedule the worker could not read used to stop it from starting.
+- With `BYROTE_APPROVER_KEY` set, the approver key could attach a trigger to the version when it sent a code-first draft, so the key that only decides could also say when a workflow runs. A trigger sent with the approver key is now a 403, before the draft is claimed; the API key sets one through `PUT /workflows/{name}/trigger`.
 
 ## 0.2.0, 2026-12-17
 

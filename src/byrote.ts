@@ -14,6 +14,7 @@ import { assertSandbox } from "./sandbox/host.js";
 import { Store } from "./store.js";
 import type { Approval, Trace, Trigger, VerificationReport, WorkflowVersion } from "./types.js";
 import { verify, type VerifyOptions } from "./verify/verify.js";
+import { assertTrigger } from "./triggers/check.js";
 import { Worker, type WorkerEvent } from "./triggers/worker.js";
 
 export interface OpenOptions {
@@ -64,7 +65,7 @@ export class Byrote {
   }
 
   runtime(): Promise<Runtime> {
-    return (this.live ??= (async () => {
+    const live = (this.live ??= (async () => {
       // Fail at boot, not halfway through a run, if nothing can isolate the script.
       await assertSandbox(this.config.sandbox.driver);
       const runtime = new Runtime({
@@ -78,6 +79,12 @@ export class Byrote {
       await runtime.launch();
       return runtime;
     })());
+    // A start that failed is tried again on the next call, not remembered as broken: what it waited for, a tool
+    // server or the database, may be back. Only the attempt that failed is forgotten, not one that replaced it.
+    live.catch(() => {
+      if (this.live === live) this.live = null;
+    });
+    return live;
   }
 
   async record(options: { name: string; task: string; confirm: Confirm } & Pick<Parameters<typeof record>[0], "onEvent" | "onCall">): Promise<Trace> {
@@ -96,6 +103,8 @@ export class Byrote {
    * recording as in `compile`. Approval is still a separate step.
    */
   async recordCode(options: { name: string; task: string } & Pick<CodeFirstOptions, "confirm" | "confirmWrites" | "maxTries" | "onProgress"> & Pick<CompileOptions, "trigger"> & { onCompile?: CompileOptions["onProgress"] }): Promise<{ recording: CodeFirstResult; compiled: CompileResult }> {
+    // Before the model is asked or a write leaves: a trigger found wrong afterwards would cost both.
+    if (options.trigger !== undefined) assertTrigger(options.trigger);
     const provider = await this.provider("agent");
     const recording = await recordCodeFirst({ ...options, provider, transport: await this.tools(), config: this.config });
     return { recording, compiled: await this.compileCodeFirst(recording.trace, recording.source, options) };
@@ -109,6 +118,7 @@ export class Byrote {
 
   /** The second half: a person confirmed the draft's writes. They go out once, and the run is compiled from the draft's module. */
   async sendCode(draft: CodeFirstDraft, options: Pick<CompileOptions, "trigger"> & { onCompile?: CompileOptions["onProgress"]; onSent?(trace: Trace): Promise<void>; journal?: SendJournal } = {}): Promise<{ trace: Trace; compiled: CompileResult }> {
+    if (options.trigger !== undefined) assertTrigger(options.trigger);
     const trace = await sendCodeFirst(draft, { transport: await this.tools(), config: this.config, ...(options.journal ? { journal: options.journal } : {}) });
     await options.onSent?.(trace);
     return { trace, compiled: await this.compileCodeFirst(trace, draft.source, { name: draft.name, ...options }) };
@@ -149,6 +159,7 @@ export class Byrote {
    */
   async compile(refs: string | string[], options: Pick<CompileOptions, "name" | "trigger" | "maxTries" | "onProgress"> & { only?: boolean } = {}): Promise<CompileResult> {
     const { only, ...rest } = options;
+    if (options.trigger !== undefined) assertTrigger(options.trigger);
     const given = await Promise.all((Array.isArray(refs) ? refs : [refs]).map((ref) => this.trace(ref)));
     if (given.length === 0) throw new ByroteError("INPUT_INVALID", "name at least one recording to compile");
     const name = options.name ?? given[0]!.name;
