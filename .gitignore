@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tgz
+.env
+.env.*
+.harness/
+.byrote/
+.playwright-mcp/
+.claude/
+coverage/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+*.db
+*.db-wal
+*.db-shm
+assets/demo/frames/
+docs/public/

@@ -1,0 +1,57 @@
+:root {
+  --vp-font-family-base: "Geist Sans", system-ui, sans-serif;
+  --vp-font-family-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --vp-c-bg: #fff;
+  --vp-c-bg-alt: #fff;
+  --vp-c-bg-soft: #f5f5f3;
+  --vp-c-text-1: #111;
+  --vp-c-text-2: #666;
+  --vp-c-text-3: #666;
+  --vp-c-divider: #e2e2de;
+  --vp-c-gutter: #111;
+  --vp-c-brand-1: #111;
+  --vp-c-brand-2: #111;
+  --vp-c-brand-3: #111;
+  --vp-code-block-bg: #fff;
+  --vp-code-color: #111;
+  --vp-c-tip-1: #111;
+  --vp-home-hero-name-color: #111;
+}
+
+/* The studio's four bands, once, at the very top. */
+.Layout::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 4px;
+  z-index: 100;
+  background: linear-gradient(#2f3e9e 25%, #5b2d3f 25% 50%, #e2382b 50% 75%, #f2702a 75%);
+}
+
+.vp-doc h1, .vp-doc h2, .vp-doc h3 { font-weight: 600; letter-spacing: -0.03em; }
+.vp-doc h2 { border-top-color: #111; }
+.vp-doc a { color: #111; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.vp-doc a:hover { background: #111; color: #fff; text-decoration: none; }
+.vp-doc a.header-anchor:hover { background: none; color: #111; }
+.vp-doc :not(pre) > code { border-radius: 0; background: #f5f5f3; }
+.vp-doc a:hover > code { background: #111; color: #fff; }
+
+/* Code sits in a window. */
+.vp-doc div[class*="language-"] { border: 1px solid #111; border-radius: 0; box-shadow: 2px 2px 0 #000; overflow: visible; }
+.vp-doc div[class*="language-"] > span.lang { color: #666; }
+
+.vp-doc table { display: block; overflow-x: auto; font-size: 14px; }
+.vp-doc th { background: #111; color: #fff; text-align: left; font-family: var(--vp-font-family-mono); font-weight: 400; font-size: 12px; }
+.vp-doc table:has(th:nth-child(5)) td:not(:first-child) { white-space: nowrap; }
+.vp-doc th:empty { padding: 0 16px; }
+.vp-doc tr:nth-child(2n) { background: #f5f5f3; }
+.vp-doc td, .vp-doc th { border: 0; border-bottom: 1px solid #e2e2de; }
+.vp-doc sub { font-family: var(--vp-font-family-mono); font-size: 12px; color: #666; line-height: 1.6; vertical-align: baseline; }
+
+.VPSidebarItem.is-active > .item .link > .text { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.VPHome { max-width: 960px; margin: 0 auto !important; padding: 72px 24px 96px !important; }
+.VPHome .vp-doc h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.05; margin: 40px 0 16px; text-wrap: balance; }
+.VPHome .wordmark { width: 280px; height: auto; }
+.VPHome .lead { font-size: 20px; color: #666; }
+.VPHome video, .VPHome img { width: 100%; height: auto; margin: 40px 0 8px; }
+.fig { font-family: var(--vp-font-family-mono); font-size: 12px; color: #666; }

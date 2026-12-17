@@ -1,0 +1,23 @@
+# Records the README's GIF again, with a real agent. Started by hand: it calls a model and costs a few cents.
+name: demo
+on: workflow_dispatch
+permissions: { contents: read }
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg ttyd
+          gh release download v2.0.1 -R charmbracelet/vhs -p 'vhs_2.0.1_amd64.deb' -D "$RUNNER_TEMP"
+          sudo dpkg -i "$RUNNER_TEMP/vhs_2.0.1_amd64.deb"
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: npm ci
+      - run: npm run demo:record && npm run demo:render
+        env: { ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}", VHS_NO_SANDBOX: "1" }
+      - uses: actions/upload-artifact@v7
+        with: { name: demo, path: "assets/demo.*" }

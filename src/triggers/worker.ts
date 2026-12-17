@@ -1,0 +1,174 @@
+import { createServer, type Server } from "node:http";
+import { Cron } from "croner";
+import { canonical, getPath, sha256 } from "../canonical.js";
+import type { Config } from "../config.js";
+import type { Runtime } from "../engine/runtime.js";
+import { ByroteError } from "../errors.js";
+import type { ToolTransport } from "../mcp/transport.js";
+import { authorize } from "../policy.js";
+import type { Store } from "../store.js";
+import type { Json, Trigger, WorkflowVersion } from "../types.js";
+import { checkSignature } from "./webhook.js";
+
+const SWEEP_MS = 1_000;
+const RELOAD_MS = 5_000;
+const DAY_MS = 86_400_000;
+const MAX_BODY = 1024 * 1024;
+
+export interface WorkerEvent {
+  type: "triggered" | "skipped" | "error" | "pruned";
+  workflow?: string;
+  runId?: string;
+  message?: string;
+}
+
+/**
+ * `byrote serve`: watches active versions, fires their triggers, resumes orphaned and
+ * approved runs, and applies retention. Every trigger carries a dedupe key, so several
+ * workers on one Postgres start each run once.
+ */
+export class Worker {
+  private readonly timers = new Set<NodeJS.Timeout>();
+  private readonly schedules = new Map<string, { key: string; stop(): void }>();
+  private http: Server | null = null;
+  private stopping = false;
+
+  constructor(
+    private readonly deps: { store: Store; runtime: Runtime; transport: ToolTransport; config: Config; env?: NodeJS.ProcessEnv; onEvent?(event: WorkerEvent): void },
+  ) {}
+
+  async start(port?: number): Promise<number | null> {
+    await this.reload();
+    this.every(RELOAD_MS, () => this.reload());
+    this.every(SWEEP_MS, async () => void (await this.deps.runtime.sweep()));
+    const prune = async () => {
+      const removed = await this.deps.runtime.prune(this.deps.config.retentionDays);
+      if (removed.runs || removed.traces) this.emit({ type: "pruned", message: `${removed.runs} runs, ${removed.steps} steps, ${removed.traces} traces` });
+    };
+    await prune();
+    this.every(DAY_MS, prune);
+    if (port === undefined) return null;
+    this.http = createServer((req, res) => {
+      this.webhook(req).then(
+        ({ status, body }) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body)),
+        () => res.writeHead(500).end(),
+      );
+    });
+    await new Promise<void>((resolve, reject) => this.http!.once("error", reject).listen(port, resolve));
+    return (this.http.address() as { port: number }).port;
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    for (const timer of this.timers) clearInterval(timer);
+    for (const schedule of this.schedules.values()) schedule.stop();
+    if (this.http) await new Promise((resolve) => this.http!.close(resolve));
+  }
+
+  private emit(event: WorkerEvent): void {
+    this.deps.onEvent?.(event);
+  }
+
+  /** Never overlaps with itself, and one failure does not stop the next tick. */
+  private every(ms: number, task: () => Promise<void>): { stop(): void } {
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy || this.stopping) return;
+      busy = true;
+      task().catch((error: Error) => this.emit({ type: "error", message: error.message })).finally(() => (busy = false));
+    }, ms);
+    this.timers.add(timer);
+    return { stop: () => { clearInterval(timer); this.timers.delete(timer); } };
+  }
+
+  private async reload(): Promise<void> {
+    const active = (await this.deps.store.listWorkflows()).filter((workflow) => workflow.activeVersion !== null);
+    for (const { name, activeVersion } of active) {
+      const key = `v${activeVersion}`;
+      if (this.schedules.get(name)?.key === key) continue;
+      this.schedules.get(name)?.stop();
+      const version = await this.deps.store.getVersion(name, activeVersion!);
+      this.schedules.set(name, { key, stop: this.arm(version) });
+    }
+  }
+
+  private arm(version: WorkflowVersion): () => void {
+    const { trigger } = version.envelope;
+    if (trigger.type === "cron") {
+      const job = new Cron(trigger.schedule, { timezone: trigger.timezone ?? "UTC", catch: true }, (self: Cron) => {
+        const slot = (self.currentRun() ?? new Date()).getTime();
+        const minute = Math.floor(slot / 1000) * 1000;
+        void this.fire(version.workflow, {}, "cron", `cron:${minute}`, minute);
+      });
+      return () => job.stop();
+    }
+    if (trigger.type === "poll") {
+      const poll = () => this.poll(version, trigger);
+      void poll().catch((error: Error) => this.emit({ type: "error", workflow: version.workflow, message: error.message }));
+      const loop = this.every(trigger.everySeconds * 1000, poll);
+      return () => loop.stop();
+    }
+    return () => undefined;
+  }
+
+  private async fire(workflow: string, input: Json, trigger: string, dedupeKey: string, now?: number): Promise<string | null> {
+    try {
+      const run = await this.deps.runtime.start(workflow, input, { trigger, dedupeKey, ...(now ? { now } : {}) });
+      this.emit({ type: "triggered", workflow, runId: run.id, message: trigger });
+      return run.id;
+    } catch (error) {
+      this.emit({ type: "error", workflow, message: (error as Error).message });
+      return null;
+    }
+  }
+
+  /** Polling is a tool call like any other: read-only, and through the policy. */
+  private async poll(version: WorkflowVersion, trigger: Extract<Trigger, { type: "poll" }>): Promise<void> {
+    const { transport, store, config } = this.deps;
+    const tool = transport.tools().find((def) => def.name === trigger.tool);
+    if (tool?.effect !== "read") throw new ByroteError("POLICY_DENIED", `poll trigger ${trigger.tool} must be a read-only tool`);
+    const args = trigger.args ?? {};
+    const decision = authorize({ tool: tool.name, args, effect: "read" }, { policy: config.policy, granted: null });
+    if (decision.effect !== "allow") throw new ByroteError("POLICY_DENIED", `poll trigger ${trigger.tool}: ${decision.reason}`);
+    const items = getPath(await transport.invoke(decision.permit, tool.name, args), trigger.itemsPath ?? "");
+    if (!Array.isArray(items)) throw new ByroteError("OUTPUT_DRIFT", `poll trigger ${trigger.tool} did not return a list at "${trigger.itemsPath ?? ""}"`);
+    for (const item of items as Json[]) {
+      const id = getPath(item, trigger.idPath);
+      const key = `poll:${sha256(canonical(id ?? item))}`;
+      // Mark after firing: a crash in between fires again, and the dedupe key absorbs it.
+      const known = await store.hasSeen(version.workflow, key);
+      if (known || (await this.fire(version.workflow, { item }, "poll", key))) await store.markSeen(version.workflow, key);
+    }
+  }
+
+  private async webhook(req: import("node:http").IncomingMessage): Promise<{ status: number; body: Json }> {
+    if (req.method === "GET" && req.url === "/healthz") return { status: 200, body: { ok: true } };
+    if (req.method !== "POST") return { status: 405, body: { error: "method not allowed" } };
+    const path = (req.url ?? "").split("?")[0]!;
+    for (const { name, activeVersion } of await this.deps.store.listWorkflows()) {
+      if (activeVersion === null) continue;
+      const { trigger } = (await this.deps.store.getVersion(name, activeVersion)).envelope;
+      if (trigger.type !== "webhook" || trigger.path !== path) continue;
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req as AsyncIterable<Buffer>) {
+        size += chunk.length;
+        if (size > MAX_BODY) return { status: 413, body: { error: "body too large" } };
+        chunks.push(chunk);
+      }
+      const body = Buffer.concat(chunks).toString("utf8");
+      const header = req.headers["x-byrote-signature"];
+      const check = checkSignature((this.deps.env ?? process.env)[trigger.secretEnv] ?? "", body, Array.isArray(header) ? header[0] : header);
+      if (!check.ok) return { status: 401, body: { error: check.reason } };
+      let input: Json;
+      try {
+        input = body ? (JSON.parse(body) as Json) : {};
+      } catch {
+        return { status: 400, body: { error: "body is not JSON" } };
+      }
+      const runId = await this.fire(name, input, "webhook", check.deliveryKey);
+      return runId ? { status: 202, body: { run: runId } } : { status: 422, body: { error: "the workflow did not accept this input" } };
+    }
+    return { status: 404, body: { error: "no workflow listens here" } };
+  }
+}

@@ -1,0 +1,417 @@
+{
+  "id": "trc_413ef72c865234ec",
+  "usage": {
+    "inputTokens": 1978,
+    "outputTokens": 4021,
+    "cacheReadTokens": 1986,
+    "cacheWriteTokens": 0
+  },
+  "costUsd": null,
+  "turns": 2,
+  "finalText": "**Summary:** Pulled 14 payouts from yesterday (2026-12-15 UTC) and appended them to the \"Finance\" → \"Payouts\" spreadsheet in creation order. The day's median payout was €512.95, so the unusually-large threshold was 3 × €512.95 = €1,538.84. Two anomalies were flagged: **po_a83wie4ibfgfs6** (Papeterie Lune, €676.81) as **failed** (debit not authorized), and **po_n9awumm8syff6w** (Maison Vasseur, €4,257.72) as **unusually large** — the only payout above the threshold. The remaining 12 payouts (10 paid, 2 in transit) carried no flag.",
+  "durationMs": 172965,
+  "name": "payouts-to-sheet",
+  "task": "Every morning, pull yesterday's payouts into the spreadsheet \"Finance\", tab \"Payouts\", and flag anomalies.\nOne row per payout, in the order they were created, with the columns the tab already has. The date is yesterday's date, and the amount is in euros with two decimals, as a number.\nThe flag is \"failed\" for a payout that failed, \"unusually large\" for one above three times the median amount of the day, and empty otherwise. Append all rows in a single call. Days are UTC.",
+  "source": "opencode",
+  "model": "local:qwen3.8-27b-0814-q8_0:7c53909eb5a0",
+  "startedAt": 1797444158556,
+  "calls": [
+    {
+      "seq": 0,
+      "tool": "sheets.get_rows",
+      "effect": "read",
+      "args": {
+        "spreadsheet": "Finance",
+        "tab": "Payouts"
+      },
+      "startedAt": 1797444254249,
+      "durationMs": 5,
+      "output": {
+        "rows": [
+          [
+            "date",
+            "payout_id",
+            "seller",
+            "amount_eur",
+            "status",
+            "flag"
+          ]
+        ]
+      }
+    },
+    {
+      "seq": 1,
+      "tool": "payments.list_payouts",
+      "effect": "read",
+      "args": {
+        "created_gte": 1797292800,
+        "created_lt": 1797379200
+      },
+      "startedAt": 1797444254251,
+      "durationMs": 5,
+      "output": {
+        "object": "list",
+        "data": [
+          {
+            "id": "po_a83wie4ibfgfs6",
+            "amount": 67681,
+            "currency": "eur",
+            "status": "failed",
+            "created": 1797296957,
+            "destination": "Papeterie Lune",
+            "failure_code": "debit_not_authorized"
+          },
+          {
+            "id": "po_ffn9wa5vtjhd1b",
+            "amount": 50812,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797300854,
+            "destination": "Atelier Nord",
+            "failure_code": null
+          },
+          {
+            "id": "po_rmpr1d0ws8rr6e",
+            "amount": 70570,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797306503,
+            "destination": "Verre Bleu",
+            "failure_code": null
+          },
+          {
+            "id": "po_n9awumm8syff6w",
+            "amount": 425772,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797313943,
+            "destination": "Maison Vasseur",
+            "failure_code": null
+          },
+          {
+            "id": "po_jbg973xaw861qs",
+            "amount": 40645,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797318985,
+            "destination": "Forge 12",
+            "failure_code": null
+          },
+          {
+            "id": "po_ymru7t7tpfgckh",
+            "amount": 62934,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797328396,
+            "destination": "Studio Halle",
+            "failure_code": null
+          },
+          {
+            "id": "po_f3xmwvsmvigqym",
+            "amount": 59348,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797331518,
+            "destination": "Papeterie Lune",
+            "failure_code": null
+          },
+          {
+            "id": "po_zcij3eybtq9av6",
+            "amount": 46849,
+            "currency": "eur",
+            "status": "in_transit",
+            "created": 1797336565,
+            "destination": "Studio Halle",
+            "failure_code": null
+          },
+          {
+            "id": "po_3ktf1ha5z7gebu",
+            "amount": 73833,
+            "currency": "eur",
+            "status": "in_transit",
+            "created": 1797346679,
+            "destination": "Kiln & Co",
+            "failure_code": null
+          },
+          {
+            "id": "po_ac40t5v2rxqdsk",
+            "amount": 51777,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797351800,
+            "destination": "Cordier Frères",
+            "failure_code": null
+          },
+          {
+            "id": "po_ubrbwtrynj6va0",
+            "amount": 40662,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797357067,
+            "destination": "Atelier Nord",
+            "failure_code": null
+          },
+          {
+            "id": "po_0zpz92r6a59puj",
+            "amount": 28792,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797364151,
+            "destination": "Atelier Nord",
+            "failure_code": null
+          },
+          {
+            "id": "po_ggziyewr15qx0p",
+            "amount": 42244,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797369941,
+            "destination": "Forge 12",
+            "failure_code": null
+          },
+          {
+            "id": "po_ihq2y0g5quts6z",
+            "amount": 47566,
+            "currency": "eur",
+            "status": "paid",
+            "created": 1797379136,
+            "destination": "Studio Halle",
+            "failure_code": null
+          }
+        ],
+        "has_more": false
+      }
+    },
+    {
+      "seq": 2,
+      "tool": "sheets.append_rows",
+      "effect": "write",
+      "args": {
+        "spreadsheet": "Finance",
+        "tab": "Payouts",
+        "rows": [
+          [
+            "2026-12-15",
+            "po_a83wie4ibfgfs6",
+            "Papeterie Lune",
+            676.81,
+            "failed",
+            "failed"
+          ],
+          [
+            "2026-12-15",
+            "po_ffn9wa5vtjhd1b",
+            "Atelier Nord",
+            508.12,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_rmpr1d0ws8rr6e",
+            "Verre Bleu",
+            705.7,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_n9awumm8syff6w",
+            "Maison Vasseur",
+            4257.72,
+            "paid",
+            "unusually large"
+          ],
+          [
+            "2026-12-15",
+            "po_jbg973xaw861qs",
+            "Forge 12",
+            406.45,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_ymru7t7tpfgckh",
+            "Studio Halle",
+            629.34,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_f3xmwvsmvigqym",
+            "Papeterie Lune",
+            593.48,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_zcij3eybtq9av6",
+            "Studio Halle",
+            468.49,
+            "in_transit",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_3ktf1ha5z7gebu",
+            "Kiln & Co",
+            738.33,
+            "in_transit",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_ac40t5v2rxqdsk",
+            "Cordier Frères",
+            517.77,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_ubrbwtrynj6va0",
+            "Atelier Nord",
+            406.62,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_0zpz92r6a59puj",
+            "Atelier Nord",
+            287.92,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_ggziyewr15qx0p",
+            "Forge 12",
+            422.44,
+            "paid",
+            ""
+          ],
+          [
+            "2026-12-15",
+            "po_ihq2y0g5quts6z",
+            "Studio Halle",
+            475.66,
+            "paid",
+            ""
+          ]
+        ]
+      },
+      "startedAt": 1797444324800,
+      "durationMs": 2,
+      "output": {
+        "appended": 14
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "payments.list_payouts",
+      "server": "payments",
+      "tool": "list_payouts",
+      "description": "List payouts created in a time range, oldest first. Amounts are in cents.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "created_gte": {
+            "type": "integer",
+            "description": "Unix seconds, inclusive"
+          },
+          "created_lt": {
+            "type": "integer",
+            "description": "Unix seconds, exclusive"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Page size, default 100"
+          },
+          "starting_after": {
+            "type": "string",
+            "description": "Cursor: the id of the last payout of the previous page"
+          }
+        },
+        "required": [
+          "created_gte",
+          "created_lt"
+        ],
+        "additionalProperties": false
+      },
+      "effect": "read",
+      "idempotent": false
+    },
+    {
+      "name": "sheets.append_rows",
+      "server": "sheets",
+      "tool": "append_rows",
+      "description": "Append rows to the end of a tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "spreadsheet": {
+            "type": "string",
+            "description": "Spreadsheet name"
+          },
+          "tab": {
+            "type": "string",
+            "description": "Tab name"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "spreadsheet",
+          "tab",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "effect": "write",
+      "idempotent": false
+    },
+    {
+      "name": "sheets.get_rows",
+      "server": "sheets",
+      "tool": "get_rows",
+      "description": "Read every row of a tab. The first row is the header.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "spreadsheet": {
+            "type": "string",
+            "description": "Spreadsheet name"
+          },
+          "tab": {
+            "type": "string",
+            "description": "Tab name"
+          }
+        },
+        "required": [
+          "spreadsheet",
+          "tab"
+        ],
+        "additionalProperties": false
+      },
+      "effect": "read",
+      "idempotent": false
+    }
+  ]
+}

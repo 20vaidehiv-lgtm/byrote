@@ -1,0 +1,12 @@
+name: An idea
+description: Something byrote should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes: { label: The task you want to run by rote, description: "What the agent does today, how often, with which tools" }
+    validations: { required: true }
+  - type: textarea
+    id: missing
+    attributes: { label: What is missing }
+    validations: { required: true }

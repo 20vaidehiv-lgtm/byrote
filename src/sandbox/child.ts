@@ -1,0 +1,42 @@
+import { serializeError, type ErrorCode } from "../errors.js";
+import { assemble } from "./bootstrap.js";
+import { openIsolate } from "./drivers.js";
+import type { ChildMessage, HostMessage, Isolate, StartMessage } from "./protocol.js";
+
+// This process is started with an empty environment (on Windows, only SystemRoot and WINDIR) under Node's permission model: no
+// secrets to read, no files to write, no processes to spawn. It only holds the isolate.
+process.env.TZ = "UTC";
+
+let isolate: Isolate | null = null;
+const emit = (message: ChildMessage): void => void process.send!(message);
+
+function fail(error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  const code: ErrorCode = /memory|disposed/i.test(message) ? "LIMIT_MEMORY" : /timed out|interrupted/i.test(message) ? "LIMIT_WALL_CLOCK" : "SCRIPT_ERROR";
+  emit({ t: "fail", error: { ...serializeError(error), code, message } });
+}
+
+async function start(message: StartMessage): Promise<void> {
+  try {
+    const opened = await openIsolate(message.driver, message.memoryMb, message.wallMs);
+    isolate = opened.isolate;
+    emit({ t: "ready", driver: opened.driver });
+  } catch (error) {
+    emit({ t: "unavailable", message: (error as Error).message });
+    return;
+  }
+  await isolate.start(assemble(message.js, message.input, message.now, message.seed), (json) => emit(JSON.parse(json) as ChildMessage));
+}
+
+process.on("message", (message: HostMessage) => {
+  if (message.t === "start") {
+    start(message).catch(fail);
+    return;
+  }
+  try {
+    isolate!.deliver(message.id, message.ok, message.json);
+  } catch (error) {
+    fail(error);
+  }
+});
+process.on("disconnect", () => process.exit(0));

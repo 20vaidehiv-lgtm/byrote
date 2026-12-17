@@ -1,0 +1,62 @@
+# Command line
+
+`byrote <command> --help` prints the options of one command.
+
+## Start here
+
+| Command | |
+| --- | --- |
+| `byrote demo [payouts-to-sheet\|invoice-matching\|ticket-triage] [--live] [--agent <a>] [--yes]` | The whole loop on local data, in a new folder. Only --live and ticket-triage call a model |
+| `byrote init` | Write byrote.config.json for this folder |
+| `byrote doctor` | Check the sandbox, the database, the tool servers and the agents |
+
+## The loop
+
+| Command | |
+| --- | --- |
+| `byrote record <name> "<task>" [--agent claude\|codex\|opencode\|pi] [--model <m>] [--allow-writes]` | Let an agent do the task once, and keep every call it makes |
+| `byrote proxy <name> [--allow-writes]` | Record from your own agent: an MCP server that wraps your MCP servers |
+| `byrote compile <name> [--cron '<expr>' \| --webhook /path \| --trigger <file.json>] [--as <workflow>] [--agent <a>] [--model <m>]` | Turn a recording into one typed module, and check it |
+| `byrote verify <workflow> [--version <n>] [--offline]` | Judge a version against the recording, then against live data with writes held back |
+| `byrote approve <approval\|workflow> [--by <name>] [--note <text>] [--already-done [--output <json>]]` | Approve a version, a held write, or a paused step |
+| `byrote reject <approval\|workflow> [--by <name>] [--note <text>]` | Say no |
+| `byrote run <workflow> [--input <json>]` | Run the active version. No model, except for explicit llm() steps |
+
+## For agents
+
+| Command | |
+| --- | --- |
+| `byrote mcp [--allow-writes]` | Serve approved, exposed workflows to your agent as MCP tools (stdio) |
+| `byrote expose <workflow>` | Let agents call this workflow as one MCP tool |
+| `byrote unexpose <workflow>` | Take it away from agents again |
+
+## Operate
+
+| Command | |
+| --- | --- |
+| `byrote serve [--port 8321]` | Run triggers (cron, webhook, poll), resume runs, apply retention |
+| `byrote approvals` | Everything waiting for a person |
+| `byrote runs [workflow]` | Recent runs |
+| `byrote timeline <run> [--json]` | Every step of a run, with timing and cost |
+| `byrote receipt <workflow> [--json]` | Agent run vs compiled runs: time, tokens, dollars |
+| `byrote resume <run>` | Continue a run whose process died |
+| `byrote prune [--days 30]` | Delete old runs and unused recordings. Versions are kept |
+
+## Repair
+
+| Command | |
+| --- | --- |
+| `byrote investigations` | Failures, grouped by workflow, step and error |
+| `byrote repair <investigation> [--agent <a>] [--model <m>]` | Have a fix proposed, verified and shown as a diff. You approve it |
+| `byrote diff <workflow> <from> <to>` | Compare two versions |
+
+## Inspect
+
+| Command | |
+| --- | --- |
+| `byrote list` | Workflows and their active version |
+| `byrote show <workflow> [--version <n>]` | Print a version's source |
+| `byrote export <recording>` | Print a recording as JSON |
+| `byrote import <file> [--name <name>] [--task <text>] [--allow-other-tools]` | Add a recording: a trace.json from `export`, or (experimental) a Claude Code session file |
+
+`approve`, `reject` and `expose` refuse to run when the environment says an agent started them. See the [threat model](./threat-model#where-it-stops) for what that is worth.

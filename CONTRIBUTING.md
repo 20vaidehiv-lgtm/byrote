@@ -1,0 +1,56 @@
+# Contributing
+
+```bash
+git clone https://github.com/lowcodrAI/byrote && cd byrote
+npm install
+npm test
+```
+
+That needs Node 22.13 or later and no keys. Tests build first, because the sandbox child always runs from `dist/`.
+
+To include the Postgres suites:
+
+```bash
+docker run --rm -d -p 127.0.0.1:5499:5432 -e POSTGRES_PASSWORD=postgres postgres:17
+BYROTE_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5499/postgres npm test
+```
+
+Try your change for real with `node bin/byrote.js demo --yes`.
+
+## What a change needs
+
+- A test that fails without it.
+- `npm run typecheck` and `npm test` green.
+- A pull request that says why. One change per pull request.
+
+## Before a release
+
+Install the package the way a stranger would. CI does this on Linux, macOS and Windows; if it has not run on the release commit, do it by hand, from a clean clone of `main`:
+
+1. `npm ci && npm pack` builds `byrote-<version>.tgz`.
+2. In an empty folder: `npm init -y && npm install <path>/byrote-<version>.tgz`.
+3. `npx byrote demo --yes` passes. If it says the sandbox is QuickJS, isolated-vm did not load: find out why before releasing.
+4. `npx byrote doctor` reports no problem.
+
+## Rules that do not bend
+
+These hold the promises in the README. A change that needs an exception is the wrong change.
+
+1. `authorize()` is the only place that mints a permit, and `src/mcp/transport.ts` the only file that talks to a tool server.
+2. A write's intent is saved before the call leaves. An intent without a result is never retried on its own, unless the tool is idempotent.
+3. Nothing a model wrote enters the fixtures of `src/verify`.
+4. Versions never change, and only `Store.activate` makes one live.
+5. Every SQL statement filters on `tenant_id`.
+6. A published number is a measurement, with the model, the date and the command that reproduces it. Never edit `bench/*.json` or the generated tables by hand: run the benchmark, then `npm run tables` and `npm run assets`.
+
+## Adding an agent
+
+One file in `src/agents/`, implementing `AgentAdapter` from `agent.ts`. The adapter has to switch off the agent's own tools and fail if one is used anyway. To get into the support table, run three full attempts and commit the result, whatever it is:
+
+```bash
+node bench/agent.mjs --agent yours --runs 3 --save
+```
+
+## Style
+
+Small files, no framework. Comments say why. The command line prints facts in plain words. `byrote` is always lowercase.

@@ -1,0 +1,67 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  test:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { node: [22, 24] } }
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "${{ matrix.node }}", cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+        env: { BYROTE_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres" }
+      - name: Tables and figures match the measurements
+        run: npm run tables -- --check && npm run assets && git diff --exit-code -- '*.svg'
+
+  stranger:
+    name: install and demo on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # macOS and Windows minutes cost more on a private repository; they run anyway, because a stranger may be on either.
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest, macos-latest] } }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm pack --pack-destination "$RUNNER_TEMP"
+      - name: Install the package in an empty folder and run the demo
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir stranger && cd stranger && npm init -y
+          npm install ../byrote-*.tgz
+          npx byrote demo --yes
+          npx byrote demo invoice-matching --yes
+          npx byrote doctor
+      - name: Without isolated-vm, the demo falls back to QuickJS and says so
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir fallback && cd fallback && npm init -y
+          npm install --omit=optional ../byrote-*.tgz
+          test ! -d node_modules/isolated-vm
+          npx byrote demo --yes | tee demo.txt
+          grep -q "the sandbox is QuickJS" demo.txt
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run docs:build

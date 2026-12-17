@@ -1,0 +1,229 @@
+{
+  "date": "2026-12-17",
+  "byrote": "0.1.0",
+  "model": "claude-opus-5-5",
+  "command": "npm run bench:real -- --agent 5 --compiled 20",
+  "machine": "20-core arm64, linux, Node 22.23.2",
+  "note": "Real services, network included: GitHub's MCP server (docker, read-only, toolsets repos and pull_requests) over the public API, and the reference filesystem MCP server. The compiled time is the run: its tool calls, one after another, over the network. With process start adds launching byrote and both servers (docker and npx). The agent time is the session as the agent reports it.",
+  "task": {
+    "name": "github-digest",
+    "title": "GitHub activity digest",
+    "repos": [
+      "nodejs/node",
+      "microsoft/TypeScript",
+      "vitejs/vite",
+      "anthropics/claude-code"
+    ],
+    "text": "Every morning, write a digest of yesterday's activity in four public GitHub repositories: nodejs/node, microsoft/TypeScript, vitejs/vite and anthropics/claude-code. Days are UTC.\nWrite it with the files tools to a file named digest-YYYY-MM-DD.md, with yesterday's date, in the folder the files server allows. Write the file once.\nStart with the line `# GitHub digest YYYY-MM-DD`. Then one section per repository, in that order, headed `## owner/repo`.\nIn each section: one line per release published yesterday, oldest first, `- release <tag>`; then one line per pull request merged yesterday, oldest merge first, `- #<number> <title> (@<author>)`.\nA section with neither has the single line `- nothing`."
+  },
+  "agent": {
+    "runs": 5,
+    "correct": 5,
+    "medianMs": 19909,
+    "minMs": 19090,
+    "maxMs": 22514,
+    "medianTokens": 63534,
+    "medianCostUsd": 0.1785684
+  },
+  "compile": {
+    "ms": 17422,
+    "costUsd": 0.1663856,
+    "tries": 1
+  },
+  "compiled": {
+    "runs": 20,
+    "correct": 20,
+    "medianMs": 4184,
+    "minMs": 3972,
+    "maxMs": 5081,
+    "medianTokens": 0,
+    "medianCostUsd": 0,
+    "medianProcessMs": 5594,
+    "minProcessMs": 5334,
+    "maxProcessMs": 6453
+  },
+  "agentRuns": [
+    {
+      "ms": 22514,
+      "tokens": 63534,
+      "costUsd": 0.1785684,
+      "turns": 11,
+      "toolCalls": 10,
+      "correct": true
+    },
+    {
+      "ms": 19909,
+      "tokens": 65378,
+      "costUsd": 0.1819156,
+      "turns": 11,
+      "toolCalls": 10,
+      "correct": true
+    },
+    {
+      "ms": 19090,
+      "tokens": 65030,
+      "costUsd": 0.1786288,
+      "turns": 11,
+      "toolCalls": 10,
+      "correct": true
+    },
+    {
+      "ms": 19469,
+      "tokens": 62836,
+      "costUsd": 0.171179,
+      "turns": 11,
+      "toolCalls": 10,
+      "correct": true
+    },
+    {
+      "ms": 20043,
+      "tokens": 62831,
+      "costUsd": 0.17149779999999998,
+      "turns": 11,
+      "toolCalls": 10,
+      "correct": true
+    }
+  ],
+  "compiledRuns": [
+    {
+      "ms": 4560,
+      "processMs": 5972,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4059,
+      "processMs": 5526,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4551,
+      "processMs": 6026,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4099,
+      "processMs": 5450,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4662,
+      "processMs": 6111,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4138,
+      "processMs": 5534,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 3972,
+      "processMs": 5417,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4088,
+      "processMs": 5480,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4043,
+      "processMs": 5530,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4356,
+      "processMs": 5697,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4172,
+      "processMs": 5699,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4243,
+      "processMs": 5711,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4197,
+      "processMs": 5583,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4185,
+      "processMs": 5605,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 3988,
+      "processMs": 5334,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4183,
+      "processMs": 5541,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4074,
+      "processMs": 5427,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4581,
+      "processMs": 6047,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 5081,
+      "processMs": 6453,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    },
+    {
+      "ms": 4567,
+      "processMs": 5951,
+      "tokens": 0,
+      "costUsd": 0,
+      "correct": true
+    }
+  ]
+}

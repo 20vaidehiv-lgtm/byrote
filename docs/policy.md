@@ -1,0 +1,52 @@
+# Policy
+
+Every tool call, while recording and while running, goes through one function. It answers `allow`, `ask` or `deny`.
+
+```json
+{
+  "policy": {
+    "defaults": { "read": "allow", "write": "ask" },
+    "rules": [
+      { "tool": "sheets.append_rows", "effect": "allow", "args": { "spreadsheet": "Finance" } },
+      { "tool": "payments.refund", "effect": "ask", "args": { "amount": { "gt": 5000 } }, "reason": "large refund" },
+      { "tool": "*.delete_*", "effect": "deny" }
+    ]
+  }
+}
+```
+
+- `tool` is a glob over `server.tool`.
+- `args` maps a dotted path to a value, or to a matcher: `equals`, `in`, `matches` (a regular expression), `lt`, `lte`, `gt`, `gte`. All of them have to match.
+- When several rules match, the strictest one wins. Order does not matter.
+- When none match, the defaults apply: reads are allowed, writes ask.
+
+## Read or write
+
+A tool is a read only if its server says so with the MCP annotation `readOnlyHint`. Anything else is a write. Correct a server that gets this wrong:
+
+```json
+{ "effects": { "crm.search_*": "read" } }
+```
+
+## Ask
+
+The run pauses and the call waits in `byrote approvals`. An approval covers that one call with those exact arguments.
+
+```bash
+npx byrote approvals
+npx byrote approve apr_1a2b3c
+```
+
+## Idempotent writes
+
+If a process dies after sending a write and before saving the answer, byrote asks a person what happened. When your server honours an idempotency key, list the tool and byrote retries by itself:
+
+```json
+{ "idempotent": ["payments.create_transfer"] }
+```
+
+The key is sent as `_meta["byrote/idempotencyKey"]`. It is the same for every retry of a step. Only list a tool whose server really uses it.
+
+## Why there is no way around it
+
+The transport takes a permit along with each call. A permit is valid once, for one tool and one set of arguments, and only `authorize()` can create it. `test/policy.test.ts` checks that forged, reused and mismatched permits are refused, and that no other file in the source can reach a tool server.

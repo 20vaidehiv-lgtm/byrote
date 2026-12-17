@@ -1,0 +1,262 @@
+{
+  "id": "trc_6a11387502a07f27",
+  "usage": {
+    "inputTokens": 8,
+    "outputTokens": 1014,
+    "cacheReadTokens": 7877,
+    "cacheWriteTokens": 2581
+  },
+  "costUsd": 0.0425354,
+  "turns": 9,
+  "finalText": "I sorted all 6 support tickets from yesterday (2026-12-15) in the order they were listed, and posted the summary to #support: \"Triage 2026-12-15: 6 tickets. billing 1, bug 2, feature_request 2, account 1\". I used yesterday's date in the message rather than the 2026-01-31 from your example. Two tickets are bugs: the \"Export to CSV\" button downloads nothing, and saving a report with more than ten columns gives an error 500. Two are feature requests: a dark mode, and reports emailed to a team automatically every week. One is billing: a customer needs last month's invoice with their VAT number on it. One is account: a user who changed phones lost their two-factor codes and is locked out.",
+  "durationMs": 10498,
+  "name": "ticket-triage",
+  "task": "Every morning, triage yesterday's support tickets. Read each one and set its category: billing (charges, invoices, prices), bug (something is broken), feature_request (asks for something that does not exist) or account (login, access, ownership, deletion).\nGo through them in the order they are listed. Then post one message to #support in exactly this form, with all four categories in this order even when the count is 0:\nTriage 2026-01-31: 6 tickets. billing 2, bug 1, feature_request 2, account 1",
+  "source": "claude-code",
+  "model": "claude-opus-5-5",
+  "startedAt": 1797438885123,
+  "calls": [
+    {
+      "seq": 0,
+      "tool": "helpdesk.list_tickets",
+      "effect": "read",
+      "args": {
+        "date": "2026-12-15"
+      },
+      "startedAt": 1797438886998,
+      "durationMs": 6,
+      "output": {
+        "tickets": [
+          {
+            "id": "tck_z8sz8ac0",
+            "created_at": "2026-12-15T06:00:00.000Z",
+            "from": "9fmi3b@example.com",
+            "subject": "Export button does nothing",
+            "body": "Since this morning clicking Export to CSV shows a spinner and then nothing downloads. Tried Chrome and Firefox."
+          },
+          {
+            "id": "tck_p39av8v2",
+            "created_at": "2026-12-15T07:30:00.000Z",
+            "from": "iw37xr@example.com",
+            "subject": "Error 500 when saving a report",
+            "body": "Saving any report with more than ten columns returns an error 500 page. It worked last week."
+          },
+          {
+            "id": "tck_5sx8pje3",
+            "created_at": "2026-12-15T09:00:00.000Z",
+            "from": "4k31ge@example.com",
+            "subject": "Dark mode?",
+            "body": "I work at night and would love a dark theme. Is it on the roadmap?"
+          },
+          {
+            "id": "tck_0sr3i82t",
+            "created_at": "2026-12-15T10:30:00.000Z",
+            "from": "wv83aj@example.com",
+            "subject": "Schedule reports by email",
+            "body": "It would be great to have a report sent automatically to my team every Monday. Today I export it by hand."
+          },
+          {
+            "id": "tck_517gm2nc",
+            "created_at": "2026-12-15T12:00:00.000Z",
+            "from": "eyvcbf@example.com",
+            "subject": "Need a VAT invoice",
+            "body": "Our accountant needs last month's invoice with our VAT number on it. Where do I get it?"
+          },
+          {
+            "id": "tck_g9d20tt9",
+            "created_at": "2026-12-15T13:30:00.000Z",
+            "from": "gdgvad@example.com",
+            "subject": "Cannot log in after changing phone",
+            "body": "I changed my phone and lost my two-factor codes, so I'm locked out of my own account."
+          }
+        ]
+      }
+    },
+    {
+      "seq": 1,
+      "tool": "helpdesk.set_category",
+      "effect": "write",
+      "args": {
+        "ticket_id": "tck_z8sz8ac0",
+        "category": "bug"
+      },
+      "startedAt": 1797438888233,
+      "durationMs": 2,
+      "output": {
+        "ticket_id": "tck_z8sz8ac0",
+        "category": "bug"
+      }
+    },
+    {
+      "seq": 2,
+      "tool": "helpdesk.set_category",
+      "effect": "write",
+      "args": {
+        "ticket_id": "tck_p39av8v2",
+        "category": "bug"
+      },
+      "startedAt": 1797438888810,
+      "durationMs": 3,
+      "output": {
+        "ticket_id": "tck_p39av8v2",
+        "category": "bug"
+      }
+    },
+    {
+      "seq": 3,
+      "tool": "helpdesk.set_category",
+      "effect": "write",
+      "args": {
+        "ticket_id": "tck_5sx8pje3",
+        "category": "feature_request"
+      },
+      "startedAt": 1797438889372,
+      "durationMs": 3,
+      "output": {
+        "ticket_id": "tck_5sx8pje3",
+        "category": "feature_request"
+      }
+    },
+    {
+      "seq": 4,
+      "tool": "helpdesk.set_category",
+      "effect": "write",
+      "args": {
+        "ticket_id": "tck_0sr3i82t",
+        "category": "feature_request"
+      },
+      "startedAt": 1797438889952,
+      "durationMs": 3,
+      "output": {
+        "ticket_id": "tck_0sr3i82t",
+        "category": "feature_request"
+      }
+    },
+    {
+      "seq": 5,
+      "tool": "helpdesk.set_category",
+      "effect": "write",
+      "args": {
+        "ticket_id": "tck_517gm2nc",
+        "category": "billing"
+      },
+      "startedAt": 1797438890513,
+      "durationMs": 2,
+      "output": {
+        "ticket_id": "tck_517gm2nc",
+        "category": "billing"
+      }
+    },
+    {
+      "seq": 6,
+      "tool": "helpdesk.set_category",
+      "effect": "write",
+      "args": {
+        "ticket_id": "tck_g9d20tt9",
+        "category": "account"
+      },
+      "startedAt": 1797438890910,
+      "durationMs": 2,
+      "output": {
+        "ticket_id": "tck_g9d20tt9",
+        "category": "account"
+      }
+    },
+    {
+      "seq": 7,
+      "tool": "chat.post_message",
+      "effect": "write",
+      "args": {
+        "channel": "#support",
+        "text": "Triage 2026-12-15: 6 tickets. billing 1, bug 2, feature_request 2, account 1"
+      },
+      "startedAt": 1797438892269,
+      "durationMs": 4,
+      "output": {
+        "ok": true,
+        "position": 1
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "chat.post_message",
+      "server": "chat",
+      "tool": "post_message",
+      "description": "Post a message to a channel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "Channel, e.g. #finance"
+          },
+          "text": {
+            "type": "string",
+            "description": "Message text"
+          }
+        },
+        "required": [
+          "channel",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "effect": "write",
+      "idempotent": false
+    },
+    {
+      "name": "helpdesk.list_tickets",
+      "server": "helpdesk",
+      "tool": "list_tickets",
+      "description": "Tickets received on one day that nobody has triaged yet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Calendar day, UTC, as YYYY-MM-DD"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "additionalProperties": false
+      },
+      "effect": "read",
+      "idempotent": false
+    },
+    {
+      "name": "helpdesk.set_category",
+      "server": "helpdesk",
+      "tool": "set_category",
+      "description": "Set the category of a ticket.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "description": "Ticket id"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "billing",
+              "bug",
+              "feature_request",
+              "account"
+            ]
+          }
+        },
+        "required": [
+          "ticket_id",
+          "category"
+        ],
+        "additionalProperties": false
+      },
+      "effect": "write",
+      "idempotent": true
+    }
+  ]
+}
