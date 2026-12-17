@@ -3,13 +3,23 @@
 ## 0.2.1, 2026-12-17
 
 - Policy: a `not` matcher negates another argument matcher, for example `{ "not": { "matches": "^/srv/reports/" } }`. A missing argument matches nothing, `not` included, so a deny rule on an argument the tool does not require does not fire when the argument is absent. Thanks to @20vaidehiv-lgtm (#7).
-- Releases publish to PyPI from the version tag too, through trusted publishing, when `sdk/python` has a version PyPI does not have yet. The Python SDK is unchanged and stays at 0.2.0.
 - Fixed: right after an approval was decided, `byrote approve` could report the run as still waiting, because the engine had not picked it up yet. Waiting for a run now treats a waiting run with nothing pending as one that is about to go on.
+- Fixed: a tenant with more runs than its limit held slots of the server-wide limit while it waited for its own, so one busy tenant could delay every other. A run now takes its tenant's slot before a shared one.
+- Releases publish to PyPI from the version tag too, through trusted publishing, when `sdk/python` has a version PyPI does not have yet. The Python SDK moves to 0.2.1 for `sign_hook()`.
+- `byrote server` names, at every start, each secret that still holds a `change-me` example value: the API key, the approver key, the callback secrets and the database password. It used to check the API key only, and `.env.example` and the platform guide said two values needed changing, where there are three.
+- `byrote server` listens on 127.0.0.1 by default. `BYROTE_HOST` or `--host` sets another address; the Docker image and `docker compose` set 0.0.0.0, and compose still publishes the port on this machine only.
+- `byrote server` refuses to start when a limit (`BYROTE_RUNS_PER_TENANT`, `BYROTE_RUNS_TOTAL`, `BYROTE_MAX_BODY_BYTES`, `BYROTE_MAX_OUTPUT_BYTES`, `BYROTE_SEND_LEASE_MS`) or the port is not a whole number. It used to become `NaN`, which switched the limit off.
+- The private-address guard also refuses IPv4-translated addresses (`::ffff:0:0:0/96`).
+- `byrote --help | head` ends quietly instead of printing an `EPIPE` trace. Docs: the README links the server, platform and protocol docs from fig. 07, the platform guide says `pip install byrote` and reproduces its timings from the `v0.2.0` tag, and the link to importing a past session works on GitHub.
 
 ### Security
 
 - A tenant's module could stop the whole server: a result JSON cannot hold, such as a function, or a message forged through `Object.prototype.toJSON`, threw outside any catch on both isolated-vm and QuickJS. Every message from the sandbox is now checked field by field and parsed under a catch; a bad one fails that run with `SCRIPT_ERROR`, and nothing else.
 - The private-address guard on a tenant's MCP server URL let IPv4-mapped IPv6 through: `http://[::ffff:127.0.0.1]/` reached loopback, because Node writes it `::ffff:7f00:1`. The guard is now built on `net.BlockList`, decodes IPv4 inside IPv6 in its dotted and hex forms, and also refuses all of fe80::/10, NAT64, Teredo, multicast and the reserved IPv4 ranges. An error answer's body from a tenant's server no longer appears in the error the tenant reads.
+- A policy rule with a misspelled or missing effect (`"Deny"`, `"block"`, none) let the call through with a permit. Any effect but exactly `allow` or `ask` now counts as `deny`, and a policy is checked when `byrote.config.json` loads and on `PUT /config`: an unknown effect, rule key or matcher key is an error that names the rule. A config file or tenant policy that relied on a misspelling now fails to load, on purpose.
+- With `BYROTE_APPROVER_KEY` set, sending a code-first draft answered 403 to both keys, and the approver key could reach a tenant named `approvals`, its config and its deletion included, because it was checked against a pattern over the path. Each route now says whether the approver key may call it: it reads and decides approvals, reads, sends and refuses drafts, and follows their jobs, and nothing else.
+- A signed webhook delivery to `POST /v1/hooks/{tenant}/{workflow}` could be replayed: the unsigned `Byrote-Delivery` header chose the dedupe key, so a new value started a new run, and the signature covered only the body, so one tenant's delivery was accepted on another tenant's hook or another workflow. The signature now covers the tenant, the workflow and the delivery id (`signHook()` in `byrote`, `sign_hook()` in the Python SDK, which moves to 0.2.1), and a delivery is deduped on what was signed. A platform that signs hooks with `sign(secret, body)` must switch to `signHook`: those deliveries are now refused.
+- On Postgres, erasing a tenant, or pruning its old runs, also deleted the DBOS records of any tenant whose id matched it with `_` read as any character (erasing `a_b` deleted `aXb`'s), because DBOS matches the workflow id prefix with an unescaped `LIKE`. Each id is now checked against the exact prefix before it is deleted.
 
 ## 0.2.0, 2026-12-17
 

@@ -6,7 +6,7 @@ The contract is [`openapi.yaml`](openapi.yaml) and the JSON Schemas in [`schemas
 
 ## Control API: platform to byrote
 
-- **Auth.** `Authorization: Bearer <BYROTE_API_KEY>`. If `BYROTE_APPROVER_KEY` is set, deciding an approval requires that key, and the main key cannot decide. A platform keeps the approver key away from anything an agent can reach. `byrote server` says at start when it is not set.
+- **Auth.** `Authorization: Bearer <BYROTE_API_KEY>`. If `BYROTE_APPROVER_KEY` is set, deciding an approval and sending a code-first draft require that key, and the main key can do neither. The approver key reaches only `GET /approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/decide`, `GET /code-first/{id}`, `POST /code-first/{id}/send`, `POST /code-first/{id}/refuse` and `GET /jobs/{id}`; any other route answers it 403. A platform keeps the approver key away from anything an agent can reach. `byrote server` says at start when it is not set.
 - **Tenants.** Paths are `/v1/tenants/{tenant}/…`. A tenant id is opaque, matches `^[A-Za-z0-9_-]{1,64}$`, and comes into being on first use.
 - **Errors.** `application/problem+json` (RFC 9457), with a stable `code` from byrote's error codes. An id that belongs to another tenant is a 404, never a 403.
 - **Lists.** `?cursor=&limit=` returns `{ items, next_cursor }`.
@@ -32,7 +32,7 @@ Endpoints, relative to `/v1/tenants/{tenant}`:
 | `GET /investigations`, `POST /investigations/{id}/repair` | Repair is a job. Its proposal goes through approvals. |
 | `GET /runs/{id}/timeline`, `GET /workflows/{name}/receipt` | |
 
-Not under a tenant: `GET /v1/health`; `PUT /v1/callback` with `{ url, secrets }`, the one URL byrote calls back; and `POST /v1/hooks/{tenant}/{workflow}`, a webhook trigger. A hook has no bearer key: it is signed like a callback, `Byrote-Signature` with one of the callback secrets, and `Byrote-Delivery` (or the signature) dedupes it.
+Not under a tenant: `GET /v1/health`; `PUT /v1/callback` with `{ url, secrets }`, the one URL byrote calls back; and `POST /v1/hooks/{tenant}/{workflow}`, a webhook trigger. A hook has no bearer key: it is signed with one of the callback secrets, like a callback, except that what is signed names the hook: `Byrote-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<scope>.<body>">`, where `<scope>` is the compact JSON array `["<tenant>","<workflow>","<delivery or empty>"]`. A signature for one tenant's or one workflow's hook is refused on another. `Byrote-Delivery`, which is signed, dedupes a delivery and its retries; without it, the signature does. `signHook()` in `byrote` and `sign_hook()` in the Python SDK compute it.
 
 ## Callbacks: byrote to the platform
 
