@@ -16,7 +16,7 @@ Every tool call, while recording and while running, goes through one function. I
 ```
 
 - `tool` is a glob over `server.tool`.
-- `args` maps a dotted path to a value, or to a matcher: `equals`, `in`, `matches` (a regular expression), `lt`, `lte`, `gt`, `gte`. All of them have to match.
+- `args` maps a dotted path to a value, or to a matcher: `equals`, `in`, `matches` (a regular expression), `lt`, `lte`, `gt`, `gte`, `not` (negates a nested matcher, e.g. `{ "not": { "matches": "^/srv/reports/" } }`). All of them have to match, and a missing argument matches nothing (including `not`).
 - When several rules match, the strictest one wins. Order does not matter.
 - When none match, the defaults apply: reads are allowed, writes ask.
 

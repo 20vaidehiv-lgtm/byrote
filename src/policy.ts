@@ -86,18 +86,21 @@ function argsMatch(rule: PolicyRule, args: Json): boolean {
   });
 }
 
-const MATCHER_KEYS = new Set(["equals", "in", "matches", "lt", "lte", "gt", "gte"]);
+const MATCHER_KEYS = new Set(["equals", "in", "matches", "lt", "lte", "gt", "gte", "not"]);
 
 function isMatcher(value: unknown): value is ArgMatcher {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const keys = Object.keys(value);
-  return keys.length > 0 && keys.every((key) => MATCHER_KEYS.has(key));
+  const entries = Object.entries(value);
+  if (entries.length === 0 || !entries.every(([key]) => MATCHER_KEYS.has(key))) return false;
+  if ("not" in value && !isMatcher(value.not)) return false;
+  return true;
 }
 
 function matches(m: ArgMatcher, actual: unknown): boolean {
   if (m.equals !== undefined && (actual === undefined || canonical(actual) !== canonical(m.equals))) return false;
   if (m.in && !m.in.some((item) => actual !== undefined && canonical(item) === canonical(actual))) return false;
   if (m.matches !== undefined && (typeof actual !== "string" || !new RegExp(m.matches).test(actual))) return false;
+  if (m.not !== undefined && (actual === undefined || !isMatcher(m.not) || matches(m.not, actual))) return false;
   const bounds = [m.lt, m.lte, m.gt, m.gte];
   if (bounds.some((b) => b !== undefined)) {
     if (typeof actual !== "number") return false;

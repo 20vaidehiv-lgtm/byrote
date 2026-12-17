@@ -33,6 +33,29 @@ describe("the policy function", () => {
     expect(send({}, rule({ n: { lt: 100 } }))).toBe("allow");
     expect(send({}, rule({ n: null }))).toBe("allow");
   });
+  it("supports a \"not\" matcher for deny and allow rules without matching missing arguments", () => {
+    const denyOutsideReports: PolicyRule[] = [
+      { tool: "*", effect: "allow" },
+      { tool: "bank.transfer", effect: "deny", args: { path: { not: { matches: "^/srv/reports/" } } } },
+    ];
+    expect(send({ path: "/srv/reports/q4.csv" }, denyOutsideReports)).toBe("allow");
+    expect(send({ path: "/etc/passwd" }, denyOutsideReports)).toBe("deny");
+    expect(send({ path: null }, denyOutsideReports)).toBe("deny");
+    expect(send({}, denyOutsideReports)).toBe("allow");
+
+    const allowExceptEtc: PolicyRule[] = [
+      { tool: "bank.transfer", effect: "allow", args: { path: { not: { matches: "^/etc/" } } } },
+    ];
+    expect(send({ path: "/srv/reports/q4.csv" }, allowExceptEtc)).toBe("allow");
+    expect(send({ path: "/etc/passwd" }, allowExceptEtc)).toBe("ask");
+    expect(send({}, allowExceptEtc)).toBe("ask");
+
+    const combined: PolicyRule[] = [
+      { tool: "bank.transfer", effect: "allow", args: { path: { matches: "^/srv/reports/", not: { matches: "\\.\\." } } } },
+    ];
+    expect(send({ path: "/srv/reports/q4.csv" }, combined)).toBe("allow");
+    expect(send({ path: "/srv/reports/../secret" }, combined)).toBe("ask");
+  });
   it("denies a tool the version was not granted, whatever the rules say", () => {
     expect(evaluate({ tool: "a.c", args: {}, effect: "read" }, context([{ tool: "*", effect: "allow" }], ["a.b"])).effect).toBe("deny");
   });

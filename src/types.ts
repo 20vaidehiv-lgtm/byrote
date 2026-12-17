@@ -15,6 +15,7 @@ export interface ArgMatcher {
   lte?: number;
   gt?: number;
   gte?: number;
+  not?: ArgMatcher;
 }
 
 export interface PolicyRule {
