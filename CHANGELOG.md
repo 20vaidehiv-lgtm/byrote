@@ -4,6 +4,7 @@
 
 - The recording file has a version. `byrote export` writes `"version": 1` and the address of its JSON Schema, which is new in `protocol/recording/`. `byrote import` reads a file with no version as version 1, and refuses any other version instead of guessing at its fields. The examples carry both fields.
 - Releases: the release workflow stages the npm package instead of publishing it, and a maintainer makes it public by approving it with a security key. The workflow alone can no longer publish to npm.
+- Exit codes say what happened. `byrote run`, `resume` and `approve` exit `3` when the run stopped to wait for a person; it was `0`, the same as a completed run. A command that could not start, for a usage or configuration error, exits `2`; it was `1`. `1` is a failure: a failed run, a version that did not verify. The codes are in the command line reference.
 
 ## 0.2.1, 2026-12-18
 
