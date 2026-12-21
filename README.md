@@ -122,7 +122,7 @@ Often you should use one of them.
 | Policy and approval on writes | if you build them | one policy for every call, approval built in | depends on the host | approval nodes you add | you write them |
 | Connectors | whatever it imports | any MCP server | any MCP server | hundreds built in | you write them |
 | Visual editor | no | no | no | yes | no |
-| Maturity | yours to maintain | v0.2 | a technique, several vendors | years in production | years in production, at scale |
+| Maturity | yours to maintain | v0.3 | a technique, several vendors | years in production | years in production, at scale |
 | **Choose it when** | **the task is small, and you will own the code** | **an agent already does the task, and it repeats** | **every request is different** | **people who do not code own the flow** | **you run critical systems at scale** |
 
 [reelier](https://www.npmjs.com/package/@seldonframe/reelier) is the closest relative: it also replays what an agent did. byrote adds a typed module, a durable journal and a policy that covers every call.
@@ -132,12 +132,12 @@ Often you should use one of them.
 <p align="center"><img src="assets/fig-05-approval.png" width="520" alt="A clerk in a chrome helmet waits, hands flat on the counter, while a woman signs the sheet in front of him"></p>
 
 - [x] **One door.** Every tool call needs a single-use permit, and one function can issue it: allow, ask or deny, by tool and by argument. [A test](test/policy.test.ts) proves that nothing goes around it.
-- [x] **No write twice.** The intent is saved before a write leaves, the result right after. If a crash falls in between, byrote asks a person what happened.
+- [x] **No write twice.** The intent is saved before a write leaves, the result right after. If a crash falls in between, byrote asks a person what happened, unless the tool is idempotent.
 - [x] **No grading its own work.** The fixtures are the recording. The model that wrote the module never touches them.
 - [x] **A person decides.** A version goes live after it passes and someone approves that exact hash. Versions never change afterwards.
 - [x] **A real sandbox.** isolated-vm or QuickJS, in a child process with an empty environment (on Windows, only the path to the system folder). If neither loads, nothing runs.
 
-These five are enforced on every run. Verification is evidence of another kind: it shows that the module reproduces what was recorded, not what it does with an input no recording showed.
+These five are enforced by code: the third each time a version is verified, the others on every run. Verification is evidence of another kind: it shows that the module reproduces what was recorded, not what it does with an input no recording showed.
 
 One thing it cannot do: **tell you that the agent was right.** byrote repeats what it recorded. A wrong recording that gets approved stays wrong, so read the evidence that `approve` shows you. The [threat model](docs/threat-model.md) says where the other limits are, and what [a hostile line in a tool's output](docs/threat-model.md#prompt-injection) can and cannot do.
 
@@ -172,7 +172,7 @@ SQLite by default. Set `BYROTE_DATABASE_URL` to a Postgres and it runs on [DBOS 
 | OpenCode | 2.0.32 | Qwen3.8 27B Q8_0, local | **2 of 3** | 173.5 s | 529.5 s |
 | Pi | 1.8.0 | Qwen4 35B-A3B Mix-33G, community abliterated build, local | **3 of 3** | 382.0 s | 846.7 s |
 
-<sub>Each agent with the model it passed most often with, recorded and then compiled: 4 of the 11 rows measured. Measured 2026-12-16 and 2026-12-17 on the payouts task, three attempts per row, none repeated. An attempt passes only if the agent's own result, the compile, the verification and a cold run were all correct. "To a verified module" counts the recording and the compile; model load is left out. Local models ran on NVIDIA GB10 Grace Blackwell, 128 GB unified memory (a DGX Spark-class machine), and their times depend on it. Claude Code's rows run on Anthropic's API, and Codex's default model on OpenAI's, where the hardware does not apply. [All 11 rows](docs/agents.md#tested), with the pairings that failed and why.</sub>
+<sub>Each agent with the model it passed most often with, recorded and then compiled: 4 of the 11 rows measured. Measured 2026-12-16 and 2026-12-17 on the payouts task, three attempts per row, none repeated. An attempt passes only if the agent's own result, the compile, the verification and a cold run were all correct. "To a verified module" counts the recording and the compile; model load is left out. Local models ran on NVIDIA GB10 Grace Blackwell, 128 GB unified memory (a DGX Spark-class machine), and their times depend on it. Claude Code's rows run on Anthropic's API, and Codex's default model on OpenAI's, where the hardware does not apply. Reproduce a row: `node bench/agent.mjs --agent <name> --runs 3`, with the model and endpoint that [bench/agents.json](bench/agents.json) gives for it. [All 11 rows](docs/agents.md#tested), with the pairings that failed and why.</sub>
 
 <!-- /table -->
 
