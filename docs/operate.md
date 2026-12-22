@@ -43,3 +43,61 @@ Finished runs, and recordings no version uses, are deleted after `retentionDays`
 ## Tenants
 
 Set `BYROTE_TENANT`, or `tenant` in the config. Each process works for one tenant, and every query filters on it.
+
+## systemd deployment (Ubuntu/Debian)
+
+Run byrote as a dedicated, unprivileged system user.
+
+Create the service account and directories:
+
+```bash
+sudo useradd --system --home-dir /var/lib/byrote --create-home --shell /usr/sbin/nologin byrote
+sudo mkdir -p /opt/byrote /etc/byrote
+```
+
+Install byrote in `/opt/byrote` using your deployment process.
+
+Create `/etc/byrote/byrote.env` with the required environment variables and restrict access:
+
+```bash
+sudo chown root:byrote /etc/byrote/byrote.env
+sudo chmod 640 /etc/byrote/byrote.env
+```
+
+Create `/etc/systemd/system/byrote.service`:
+
+```ini
+[Unit]
+Description=byrote workflow server
+After=network.target
+
+[Service]
+Type=simple
+User=byrote
+Group=byrote
+WorkingDirectory=/opt/byrote
+EnvironmentFile=/etc/byrote/byrote.env
+ExecStart=/usr/bin/npx byrote serve --port 8321
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Adjust `ExecStart` to the actual installed CLI path.
+
+Enable and start the service:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now byrote
+sudo systemctl status byrote
+```
+
+Check health and logs:
+
+```bash
+curl http://127.0.0.1:8321/healthz
+sudo journalctl -u byrote -f
+```
