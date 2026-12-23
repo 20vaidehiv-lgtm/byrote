@@ -84,32 +84,59 @@ export function checkLine(check: CheckResult): void {
   if (!inline) for (const line of [first, ...rest]) say(`    ${ink.dim(line)}`);
 }
 
+/**
+ * A name from a recording, as Markdown code. The receipt is pasted into pull requests, and the name of a workflow
+ * or a model can come from someone else's recording file: inside a code span Markdown reads nothing, so the name
+ * cannot become a link, an image, a mention or a line of its own. Characters that reorder or hide text are dropped,
+ * and a backtick is shown as an apostrophe.
+ */
+export function codeSpan(value: string): string {
+  // A backtick is the one character that can end a code span, and a renderer stops counting a long row of them.
+  const flat = String(value).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]+/g, " ").replaceAll("`", "'").replace(/ {2,}/g, " ").trim().slice(0, 200);
+  return `\`${flat === "" ? " " : flat}\``;
+}
+
 /** The itemised receipt. Every figure is a stored measurement; a missing side is left out, not estimated. */
-export function receiptLines(r: Receipt): string[] {
-  const row = (label: string, agent: string, compiled: string) => `${pad(label, 18)}${padStart(agent, 20)}${padStart(compiled, 20)}`;
-  const lines = [
+export function receiptLines(r: Receipt, format: "text" | "markdown" = "text"): string[] {
+  const markdown = format === "markdown";
+  const name = (value: string) => markdown ? codeSpan(value) : value;
+  const note = (text: string) => markdown ? `- ${text}` : ink.dim(text);
+  const row = (label: string, agent: string, compiled: string) => markdown
+    ? `| ${label} | ${agent} | ${compiled} |`
+    : `${pad(label, 18)}${padStart(agent, 20)}${padStart(compiled, 20)}`;
+  const lines = markdown ? [
+    `**byrote receipt** · ${name(r.workflow)} · v${r.version}`,
+    "",
+    row("metric", "agent run", "compiled run"),
+    "| --- | ---: | ---: |",
+  ] : [
     `${ink.bold("byrote")} ${ink.italic("receipt")}`,
     ink.dim(`${r.workflow} · v${r.version}`),
     ink.dim("=".repeat(WIDTH)),
     ink.dim(row("", "agent run", "compiled run")),
+  ];
+  lines.push(
     row("time", r.agent ? ms(r.agent.durationMs) : "n/a", ms(r.compiled.medianMs)),
     row("tokens", r.agent ? count(r.agent.tokens) : "n/a", count(r.compiled.tokens)),
     row("tool calls", r.agent ? String(r.agent.toolCalls) : "n/a", String(r.compiled.toolCalls)),
-    row("llm steps", r.agent ? `${r.agent.turns} turns` : "n/a", String(r.compiled.llmSteps)),
-    ink.dim("-".repeat(WIDTH)),
-    ink.bold(row("TOTAL", r.agent ? usd(r.agent.costUsd) : "n/a", usd(r.compiled.costUsd))),
-    ink.dim("=".repeat(WIDTH)),
-    ink.dim(r.compiled.runs === 1 ? "compiled: workflow time of its one run" : `compiled: median workflow time of ${r.compiled.runs} runs`),
-  ];
+    row("llm steps", r.agent ? `${count(Number(r.agent.turns))} turns` : "n/a", String(r.compiled.llmSteps)),
+  );
+  const total = row("TOTAL", r.agent ? usd(r.agent.costUsd) : "n/a", usd(r.compiled.costUsd));
+  if (markdown) lines.push(total, "");
+  else lines.push(ink.dim("-".repeat(WIDTH)), ink.bold(total), ink.dim("=".repeat(WIDTH)));
+
+  lines.push(note(r.compiled.runs === 1 ? "compiled: workflow time of its one run" : `compiled: median workflow time of ${r.compiled.runs} runs`));
   if (r.compiled.processMs !== null) {
     const of = r.compiled.timedFromLaunch === 1 ? "the run" : `the ${r.compiled.timedFromLaunch} runs`;
-    lines.push(ink.dim(`with process start: ${ms(r.compiled.processMs)}, ${r.compiled.timedFromLaunch === 1 ? "" : "median of "}${of} started by \`byrote run\``));
+    lines.push(note(`with process start: ${ms(r.compiled.processMs)}, ${r.compiled.timedFromLaunch === 1 ? "" : "median of "}${of} started by \`byrote run\``));
   }
-  if (r.agent) lines.push(ink.dim(`agent: one recorded run, ${r.agent.model}`));
   if (r.agent) {
+    lines.push(note(`agent: one recorded run, ${name(r.agent.model)}`));
     const whole = r.compiled.processMs === null ? "" : ` (${ms(r.compiled.processMs)} with process start)`;
     const before = `agent run: ${ms(r.agent.durationMs)}, ${cost(r.agent.costUsd)}`;
-    const after = `compiled run: ${ink.bold(`${ms(r.compiled.medianMs)}${whole}, ${cost(r.compiled.costUsd)}`)}`;
+    const figures = `${ms(r.compiled.medianMs)}${whole}, ${cost(r.compiled.costUsd)}`;
+    if (markdown) return [...lines, "", `${before} → compiled run: ${figures}`];
+    const after = `compiled run: ${ink.bold(figures)}`;
     // One line if it fits, else break before the arrow rather than in the middle of a figure.
     const fits = `${before} → ${after}`.replace(/\x1b\[[0-9;]*m/g, "").length <= (process.stdout.columns ?? 100);
     lines.push("", ...(fits ? [`${before} ${ink.accent("→")} ${after}`] : [before, `${ink.accent("→")} ${after}`]));

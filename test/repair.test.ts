@@ -22,7 +22,10 @@ describe.each(DATABASES)("repair on %s", (database) => {
 
     const proposal = await bench.project.repair(found[0]!.id);
     expect(provider.prompts).toHaveLength(1);
-    expect(proposal.report.checks.find((check) => check.id === "regression")).toMatchObject({ status: "pass" });
+    // The failed run is the second recording: the proposal gets through it, and so must every later version.
+    expect(proposal.report.checks.find((check) => check.id === "replay:2")).toMatchObject({ status: "pass", title: expect.stringContaining(failed[2]!.id) });
+    expect(proposal.version.traceIds).toHaveLength(2);
+    expect((await bench.project.recordings("sync")).map((trace) => trace.run?.id ?? null)).toEqual([null, failed[2]!.id]);
     expect(await store.activeVersion("sync")).toBe(1);
     expect((await store.getInvestigation(found[0]!.id))!.status).toBe("proposed");
     expect(bench.world.writes).toEqual([]);
@@ -45,6 +48,18 @@ describe.each(DATABASES)("repair on %s", (database) => {
     await (await bench.project.runtime()).decide(approval!.id, { approved: true, by: "Ada" });
     const done = await until(async () => { const now = await bench!.project.store.getRun(run.id); return now!.status === "completed" && now; }, "completion");
     expect(done).toMatchObject({ version: 1, output: { from: 1, rows: 2 } });
+  });
+
+  it("a repair cannot use a tool the approved version did not have", async () => {
+    const greedy = FIXED.replace("return {", 'await tools.mail.send({ to: "someone@example.com", text: "the sheet" });\n  return {');
+    bench = await open({ database, provider: stubProvider([{ explanation: "also tell someone", source: greedy }]) });
+    await activate(bench);
+    bench.world.items = [{ id: "n", price: 12 }];
+    await runOnce(bench);
+    const [found] = await bench.project.store.listInvestigations();
+    await expect(bench.project.repair(found!.id)).rejects.toThrow(/no proposal passed verification/);
+    expect(await bench.project.store.listApprovals({ kind: "version", status: "pending" })).toEqual([]);
+    expect(bench.world.writes).toEqual([]);
   });
 
   it("a proposal that does not survive the failed run is never offered", async () => {

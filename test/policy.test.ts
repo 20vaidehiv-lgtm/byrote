@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { signature } from "../src/canonical.js";
-import { authorize, evaluate, globMatch, Permit, redeem, type PolicyContext } from "../src/policy.js";
+import { authorize, checkPolicy, evaluate, globMatch, Permit, redeem, type PolicyContext } from "../src/policy.js";
 import { guarded } from "../src/mcp/transport.js";
 import type { Json, PolicyEffect, PolicyRule } from "../src/types.js";
 import { Recorder } from "./api.js";
@@ -13,6 +13,35 @@ const send = (args: Json, rules: PolicyRule[], ctx: Partial<PolicyContext> = {})
   evaluate({ tool: "bank.transfer", args, effect: "write" }, { ...context(rules), ...ctx }).effect;
 
 describe("the policy function", () => {
+  // A policy can come from a database row or an old file that was never checked: it fails closed whatever it says.
+  it.each([["Deny"], ["block"], ["DENY"], [undefined], [null], [""], [1]])("treats a rule whose effect is %j as deny, and mints no permit", (effect) => {
+    const rules = [{ tool: "bank.*", effect } as unknown as PolicyRule];
+    expect(send({}, rules)).toBe("deny");
+    expect(authorize({ tool: "bank.transfer", args: {}, effect: "read" }, context(rules)).effect).toBe("deny");
+    const pinned = authorize({ tool: "bank.transfer", args: {}, effect: "read" }, { ...context([{ tool: "*", effect: "allow" }]), pinned: rules });
+    expect(pinned.effect).toBe("deny");
+  });
+  it("treats a default other than allow, ask or deny as deny", () => {
+    const policy = { rules: [], defaults: { read: "Allow", write: "yes" } } as unknown as PolicyContext["policy"];
+    expect(authorize({ tool: "a.b", args: {}, effect: "read" }, { policy, granted: null }).effect).toBe("deny");
+    expect(authorize({ tool: "a.b", args: {}, effect: "write" }, { policy, granted: null }).effect).toBe("deny");
+  });
+  it("refuses a policy with an unknown effect or matcher key, and names the rule", () => {
+    const bad: [unknown, RegExp][] = [
+      [{ rules: [{ tool: "bank.transfer", effect: "Deny" }] }, /rule 1 \(bank.transfer\) has effect "Deny"/],
+      [{ rules: [{ tool: "a.b", effect: "allow" }, { tool: "bank.*" }] }, /rule 2 \(bank.\*\) has effect missing/],
+      [{ rules: [{ tool: "bank.*", effect: "deny", args: { amount: { gte: 1, max: 5 } } }] }, /rule 1 \(bank.\*\), argument amount: unknown matcher "max"/],
+      [{ rules: [{ tool: "bank.*", effect: "deny", args: { path: { not: { match: "^/" } } } }] }, /inside not: unknown matcher "match"/],
+      [{ rules: [{ tool: "bank.*", effect: "deny", args: { path: {} } }] }, /empty matcher/],
+      [{ rules: [{ tool: "bank.*", effect: "deny", args: { path: { matches: "(" } } }] }, /not a valid regular expression/],
+      [{ rules: [{ tool: "bank.*", effect: "deny", when: "always" }] }, /unknown key "when"/],
+      [{ rules: [{ effect: "deny" }] }, /rule 1 needs a tool/],
+      [{ defaults: { write: "block" } }, /default for write has effect "block"/],
+      [{ rules: { tool: "*" } }, /rules must be a list/],
+    ];
+    for (const [policy, message] of bad) expect(() => checkPolicy(policy), JSON.stringify(policy)).toThrow(message);
+    expect(() => checkPolicy({ rules: [{ tool: "*", effect: "ask", args: { a: { not: { in: [1] } }, b: { equals: {} }, c: 3 } }], defaults: { read: "allow", write: "deny" } })).not.toThrow();
+  });
   it("allows reads and asks about writes when no rule matches", () => {
     expect(evaluate({ tool: "a.b", args: {}, effect: "read" }, context([])).effect).toBe("allow");
     expect(evaluate({ tool: "a.b", args: {}, effect: "write" }, context([])).effect).toBe("ask");
@@ -32,6 +61,29 @@ describe("the policy function", () => {
     expect(send({ n: "500" }, rule({ n: { gt: 100 } }))).toBe("allow");
     expect(send({}, rule({ n: { lt: 100 } }))).toBe("allow");
     expect(send({}, rule({ n: null }))).toBe("allow");
+  });
+  it("supports a \"not\" matcher for deny and allow rules without matching missing arguments", () => {
+    const denyOutsideReports: PolicyRule[] = [
+      { tool: "*", effect: "allow" },
+      { tool: "bank.transfer", effect: "deny", args: { path: { not: { matches: "^/srv/reports/" } } } },
+    ];
+    expect(send({ path: "/srv/reports/q4.csv" }, denyOutsideReports)).toBe("allow");
+    expect(send({ path: "/etc/passwd" }, denyOutsideReports)).toBe("deny");
+    expect(send({ path: null }, denyOutsideReports)).toBe("deny");
+    expect(send({}, denyOutsideReports)).toBe("allow");
+
+    const allowExceptEtc: PolicyRule[] = [
+      { tool: "bank.transfer", effect: "allow", args: { path: { not: { matches: "^/etc/" } } } },
+    ];
+    expect(send({ path: "/srv/reports/q4.csv" }, allowExceptEtc)).toBe("allow");
+    expect(send({ path: "/etc/passwd" }, allowExceptEtc)).toBe("ask");
+    expect(send({}, allowExceptEtc)).toBe("ask");
+
+    const combined: PolicyRule[] = [
+      { tool: "bank.transfer", effect: "allow", args: { path: { matches: "^/srv/reports/", not: { matches: "\\.\\." } } } },
+    ];
+    expect(send({ path: "/srv/reports/q4.csv" }, combined)).toBe("allow");
+    expect(send({ path: "/srv/reports/../secret" }, combined)).toBe("ask");
   });
   it("denies a tool the version was not granted, whatever the rules say", () => {
     expect(evaluate({ tool: "a.c", args: {}, effect: "read" }, context([{ tool: "*", effect: "allow" }], ["a.b"])).effect).toBe("deny");
@@ -85,7 +137,8 @@ describe("permits", () => {
 
 describe("there is no second door", () => {
   const src = join(import.meta.dirname, "../src");
-  const files = (readdirSync(src, { recursive: true }) as string[]).filter((file) => file.endsWith(".ts")).map((file) => ({ file, text: readFileSync(join(src, file), "utf8") }));
+  // readdirSync gives "mcp\\transport.ts" on Windows; the expectations below use "/".
+  const files = (readdirSync(src, { recursive: true }) as string[]).filter((file) => file.endsWith(".ts")).map((file) => ({ file: file.split(sep).join("/"), text: readFileSync(join(src, file), "utf8") }));
   const having = (pattern: RegExp) => files.filter(({ text }) => pattern.test(text)).map(({ file }) => file).sort();
 
   it("only the transport can call a tool server", () => {
@@ -99,8 +152,11 @@ describe("there is no second door", () => {
   });
   it("every caller of the transport asks the policy in the same file", () => {
     const callers = having(/\.invoke\(/);
-    expect(callers).toEqual(["engine/runtime.ts", "record/recorder.ts", "triggers/worker.ts", "verify/verify.ts"]);
-    for (const { file, text } of files) if (callers.includes(file)) expect(text, file).toMatch(/authorize\(/);
+    expect(callers).toEqual(["engine/runtime.ts", "mcp/transport.ts", "record/code-first.ts", "record/recorder.ts", "triggers/worker.ts", "verify/verify.ts"]);
+    for (const { file, text } of files) if (callers.includes(file) && file !== "mcp/transport.ts") expect(text, file).toMatch(/authorize\(/);
+    // combine() hands the permit it was given to the source that offers the tool, which redeems it. It mints nothing.
+    const forwarded = files.find(({ file }) => file === "mcp/transport.ts")!.text.match(/\.invoke\([^)]*/g);
+    expect(forwarded).toEqual([".invoke(permit, name, args, options"]);
   });
 });
 

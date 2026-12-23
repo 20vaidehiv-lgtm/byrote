@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/byrote"><img src="https://img.shields.io/npm/v/byrote?style=flat-square&color=111&labelColor=111" alt="npm"></a>
   <a href="https://github.com/lowcodrAI/byrote/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/lowcodrAI/byrote/ci.yml?style=flat-square&label=ci&labelColor=111" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-111?style=flat-square&labelColor=111" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-111?style=flat-square&labelColor=111" alt="Apache-2.0 licence"></a>
   <a href="https://github.com/lowcodrAI/byrote/stargazers"><img src="https://img.shields.io/github/stars/lowcodrAI/byrote?style=flat-square&color=111&labelColor=111" alt="Stars"></a>
 </p>
 
@@ -122,7 +122,7 @@ Often you should use one of them.
 | Policy and approval on writes | if you build them | one policy for every call, approval built in | depends on the host | approval nodes you add | you write them |
 | Connectors | whatever it imports | any MCP server | any MCP server | hundreds built in | you write them |
 | Visual editor | no | no | no | yes | no |
-| Maturity | yours to maintain | v0.1 | a technique, several vendors | years in production | years in production, at scale |
+| Maturity | yours to maintain | v0.3 | a technique, several vendors | years in production | years in production, at scale |
 | **Choose it when** | **the task is small, and you will own the code** | **an agent already does the task, and it repeats** | **every request is different** | **people who do not code own the flow** | **you run critical systems at scale** |
 
 [reelier](https://www.npmjs.com/package/@seldonframe/reelier) is the closest relative: it also replays what an agent did. byrote adds a typed module, a durable journal and a policy that covers every call.
@@ -132,12 +132,14 @@ Often you should use one of them.
 <p align="center"><img src="assets/fig-05-approval.png" width="520" alt="A clerk in a chrome helmet waits, hands flat on the counter, while a woman signs the sheet in front of him"></p>
 
 - [x] **One door.** Every tool call needs a single-use permit, and one function can issue it: allow, ask or deny, by tool and by argument. [A test](test/policy.test.ts) proves that nothing goes around it.
-- [x] **No write twice.** The intent is saved before a write leaves, the result right after. If a crash falls in between, byrote asks a person what happened.
+- [x] **No write twice.** The intent is saved before a write leaves, the result right after. If a crash falls in between, byrote asks a person what happened, unless the tool is idempotent.
 - [x] **No grading its own work.** The fixtures are the recording. The model that wrote the module never touches them.
 - [x] **A person decides.** A version goes live after it passes and someone approves that exact hash. Versions never change afterwards.
 - [x] **A real sandbox.** isolated-vm or QuickJS, in a child process with an empty environment (on Windows, only the path to the system folder). If neither loads, nothing runs.
 
-One thing it cannot do: **tell you that the agent was right.** byrote repeats what it recorded. A wrong recording that gets approved stays wrong, so read the evidence that `approve` shows you. The [threat model](docs/threat-model.md) says where the other limits are.
+These five are enforced by code: the third each time a version is verified, the others on every run. Verification is evidence of another kind: it shows that the module reproduces what was recorded, not what it does with an input no recording showed.
+
+One thing it cannot do: **tell you that the agent was right.** byrote repeats what it recorded. A wrong recording that gets approved stays wrong, so read the evidence that `approve` shows you. The [threat model](docs/threat-model.md) says where the other limits are, and what [a hostile line in a tool's output](docs/threat-model.md#prompt-injection) can and cannot do.
 
 ## fig. 06: quickstart
 
@@ -161,21 +163,20 @@ SQLite by default. Set `BYROTE_DATABASE_URL` to a Postgres and it runs on [DBOS 
 
 ### Record with any of these
 
-<!-- table:agents -->
+<!-- table:agentsbest -->
 
-| Agent | Version | Adapter works | Model | Passed the task | Recording, median | Tokens | Cost |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | 2.1.337 | yes | claude-opus-5-5 | **3 of 3** | 14.2 s | 10,639 | $0.058 |
-| Codex CLI | 0.154.0 | yes | gpt-5.6-luna, the CLI default | **3 of 3** | 36.0 s | 112,731 | not reported |
-| OpenCode | 2.0.32 | yes | Qwen3.8 27B Q8_0, local | **2 of 3** | 173.5 s | 7,845 | local, no API cost |
-| Codex CLI | 0.154.0 | yes | Qwen3.8 27B Q8_0, local | **0 of 3** | none | not reported | local, no API cost |
-| Pi | 1.8.0 | yes | Qwen4 35B-A3B Q4_K_M, community build, local | **2 of 3** | 49.5 s | 9,399 | local, no API cost |
-| OpenCode | 2.0.32 | yes | Qwen4 35B-A3B Q4_K_M, community build, local | **0 of 3** | 83.4 s | 13,263 | local, no API cost |
-| Codex CLI | 0.154.0 | yes | Qwen4 35B-A3B Q4_K_M, community build, local | **0 of 3** | none | not reported | local, no API cost |
+| Agent | Version | Model | Passed the task | Recording, median | To a verified module, median |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code | 2.1.337 | claude-opus-5-5 | **3 of 3** | 14.2 s | 28.9 s |
+| Codex CLI | 0.154.0 | gpt-5.6-luna, the CLI default | **3 of 3** | 36.0 s | 83.0 s |
+| OpenCode | 2.0.32 | Qwen3.8 27B Q8_0, local | **2 of 3** | 173.5 s | 529.5 s |
+| Pi | 1.8.0 | Qwen4 35B-A3B Mix-33G, community abliterated build, local | **3 of 3** | 382.0 s | 846.7 s |
 
-<sub>Measured 2026-12-16 on the payouts task, three attempts per row, none repeated. An attempt passes only if the agent's own result, the compile, the verification and a cold run were all correct. "Adapter works" means at least one attempt with that agent, with any model, passed: a model that gets the task wrong does not make the agent unsupported. Every attempt is listed in [bench/agents.json](https://github.com/lowcodrAI/byrote/blob/main/bench/agents.json).</sub>
+<sub>Each agent with the model it passed most often with, recorded and then compiled: 4 of the 11 rows measured. Measured 2026-12-16 and 2026-12-17 on the payouts task, three attempts per row, none repeated. An attempt passes only if the agent's own result, the compile, the verification and a cold run were all correct. "To a verified module" counts the recording and the compile; model load is left out. Local models ran on NVIDIA GB10 Grace Blackwell, 128 GB unified memory (a DGX Spark-class machine), and their times depend on it. Claude Code's rows run on Anthropic's API, and Codex's default model on OpenAI's, where the hardware does not apply. Reproduce a row: `node bench/agent.mjs --agent <name> --runs 3`, with the model and endpoint that [bench/agents.json](bench/agents.json) gives for it. [All 11 rows](docs/agents.md#tested), with the pairings that failed and why.</sub>
 
 <!-- /table -->
+
+Recording code-first took one local model from 2 of 3 to 3 of 3: `byrote record --code` has the model write the module and run it, reads live and writes held, instead of driving the tools in a loop. [How it works](docs/agents.md#code-first).
 
 Any other MCP client can record through `byrote proxy`. Grok has no adapter and is untested. A Claude Code session you already had can be imported instead of recorded; Codex sessions cannot, because they keep the code Codex wrote and not each tool call. [More about agents](docs/agents.md).
 
@@ -202,6 +203,15 @@ codex mcp add byrote -- npx -y byrote mcp       # Codex CLI
 
 Pass an `idempotency_key` when a retry must not write twice. Without one, every call is a new run. [OpenCode, Pi and the details](docs/mcp.md).
 
+### Teach Claude Code to use it
+
+```
+/plugin marketplace add lowcodrAI/byrote
+/plugin install byrote@byrote
+```
+
+Three skills: `byrote` turns a recurring task into a workflow, `byrote-repair` fixes one that broke, `byrote-platform` runs byrote behind an agent platform. Each loads only when the conversation is about it.
+
 ## fig. 07: architecture and reference
 
 | Understand it | Use it | Look it up |
@@ -209,13 +219,13 @@ Pass an `idempotency_key` when a retry must not write twice. Without one, every 
 | [Architecture](docs/architecture.md) | [Quickstart](docs/quickstart.md) | [Command line](docs/cli.md) |
 | [Threat model](docs/threat-model.md) | [Writing workflows](docs/workflows.md) | [Configuration](docs/config.md) |
 | [Benchmarks](docs/benchmarks.md) | [Policy](docs/policy.md), [repair](docs/repair.md) | [TypeScript API](docs/api.md) |
-| | [Production](docs/operate.md) | |
+| [Platform server](docs/server.md) | [Production](docs/operate.md) | [Platform protocol](protocol/v1/README.md) |
+| | [For agent platforms](docs/platforms.md) | [Recording file](protocol/recording/README.md) |
 
 ## Roadmap
 
-- [ ] **v0.2:** a GitHub Action that runs an approved workflow on a cron, with no server
+- [ ] A GitHub Action that runs an approved workflow on a cron, with no server
 - [ ] Plain HTTP and OpenAPI tools next to MCP, under the same policy and journal
-- [ ] Record several runs of one task, and compile what they have in common
 - [ ] A web page for approvals, next to the terminal
 - [ ] OpenTelemetry export of the run timeline
 - [ ] Measured adapters for more agents
@@ -225,5 +235,5 @@ Want one of them? [Open an issue](https://github.com/lowcodrAI/byrote/issues) or
 ---
 
 <p align="center">
-  <sub>MIT licence. Built by <a href="https://lowcodr.co">Lowcodr</a>.</sub>
+  <sub>Apache-2.0 licence. Built by <a href="https://lowcodr.co">Lowcodr</a>.</sub>
 </p>

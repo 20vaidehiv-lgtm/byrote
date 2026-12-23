@@ -8,6 +8,7 @@ import type { ToolTransport } from "../mcp/transport.js";
 import { authorize } from "../policy.js";
 import type { Store } from "../store.js";
 import type { Json, Trigger, WorkflowVersion } from "../types.js";
+import { MAX_POLL_SECONDS } from "./check.js";
 import { checkSignature } from "./webhook.js";
 
 const SWEEP_MS = 1_000;
@@ -22,6 +23,9 @@ export interface WorkerEvent {
   message?: string;
 }
 
+/** Where `byrote serve` listens: a flag, then BYROTE_HOST, then this machine only. An empty value is unset, not "every interface". */
+export const listenHost = (flag: string | undefined, env: NodeJS.ProcessEnv): string => flag?.trim() || env.BYROTE_HOST?.trim() || "127.0.0.1";
+
 /**
  * `byrote serve`: watches active versions, fires their triggers, resumes orphaned and
  * approved runs, and applies retention. Every trigger carries a dedupe key, so several
@@ -34,18 +38,25 @@ export class Worker {
   private stopping = false;
 
   constructor(
-    private readonly deps: { store: Store; runtime: Runtime; transport: ToolTransport; config: Config; env?: NodeJS.ProcessEnv; onEvent?(event: WorkerEvent): void },
+    private readonly deps: {
+      store: Store; runtime: Runtime; transport: ToolTransport; config: Config; env?: NodeJS.ProcessEnv; onEvent?(event: WorkerEvent): void;
+      triggerFor?(workflow: string): Promise<Trigger | null>;
+    },
   ) {}
 
-  async start(port?: number): Promise<number | null> {
-    await this.reload();
-    this.every(RELOAD_MS, () => this.reload());
+  /** `host` is where the webhook port listens: this machine only, unless whoever starts it says otherwise. */
+  async start(port?: number, host = "127.0.0.1"): Promise<number | null> {
+    await this.refresh();
+    // Stopped while it was loading: arm nothing, or a timer would outlive stop() and keep the process up.
+    if (this.stopping) return null;
+    this.every(RELOAD_MS, () => this.refresh());
     this.every(SWEEP_MS, async () => void (await this.deps.runtime.sweep()));
     const prune = async () => {
       const removed = await this.deps.runtime.prune(this.deps.config.retentionDays);
       if (removed.runs || removed.traces) this.emit({ type: "pruned", message: `${removed.runs} runs, ${removed.steps} steps, ${removed.traces} traces` });
     };
     await prune();
+    if (this.stopping) return null;
     this.every(DAY_MS, prune);
     if (port === undefined) return null;
     this.http = createServer((req, res) => {
@@ -54,14 +65,18 @@ export class Worker {
         () => res.writeHead(500).end(),
       );
     });
-    await new Promise<void>((resolve, reject) => this.http!.once("error", reject).listen(port, resolve));
+    await new Promise<void>((resolve, reject) => this.http!.once("error", reject).listen(port, host, resolve));
     return (this.http.address() as { port: number }).port;
   }
 
   async stop(): Promise<void> {
     this.stopping = true;
     for (const timer of this.timers) clearInterval(timer);
+    this.timers.clear();
+    // A reload in flight may still arm a schedule: wait for it, then stop what it armed.
+    await this.reloading;
     for (const schedule of this.schedules.values()) schedule.stop();
+    this.schedules.clear();
     if (this.http) await new Promise((resolve) => this.http!.close(resolve));
   }
 
@@ -71,6 +86,7 @@ export class Worker {
 
   /** Never overlaps with itself, and one failure does not stop the next tick. */
   private every(ms: number, task: () => Promise<void>): { stop(): void } {
+    if (this.stopping) return { stop: () => undefined };
     let busy = false;
     const timer = setInterval(() => {
       if (busy || this.stopping) return;
@@ -81,31 +97,57 @@ export class Worker {
     return { stop: () => { clearInterval(timer); this.timers.delete(timer); } };
   }
 
+  /** Picks up activations and trigger changes now, rather than at the next tick. One reload at a time. */
+  refresh(): Promise<void> {
+    const next = this.reloading.then(() => this.reload());
+    this.reloading = next.catch(() => undefined);
+    return next;
+  }
+
+  private reloading: Promise<void> = Promise.resolve();
+
   private async reload(): Promise<void> {
+    if (this.stopping) return;
     const active = (await this.deps.store.listWorkflows()).filter((workflow) => workflow.activeVersion !== null);
     for (const { name, activeVersion } of active) {
-      const key = `v${activeVersion}`;
+      if (this.stopping) return;
+      const override = (await this.deps.triggerFor?.(name)) ?? null;
+      const key = `v${activeVersion}:${JSON.stringify(override)}`;
       if (this.schedules.get(name)?.key === key) continue;
       this.schedules.get(name)?.stop();
       const version = await this.deps.store.getVersion(name, activeVersion!);
-      this.schedules.set(name, { key, stop: this.arm(version) });
+      if (this.stopping) return;
+      this.schedules.set(name, { key, stop: this.arm(override ? { ...version, envelope: { ...version.envelope, trigger: override } } : version) });
     }
   }
 
   private arm(version: WorkflowVersion): () => void {
     const { trigger } = version.envelope;
+    // A version keeps its envelope for good, and not every one came in through a door that checks its trigger.
+    // One that cannot be armed leaves its workflow unarmed and says so, instead of taking the others with it.
+    const unarmed = (why: string) => {
+      this.emit({ type: "error", workflow: version.workflow, message: `the trigger is not armed: ${why}` });
+      return () => undefined;
+    };
     if (trigger.type === "cron") {
-      const job = new Cron(trigger.schedule, { timezone: trigger.timezone ?? "UTC", catch: true }, (self: Cron) => {
-        const slot = (self.currentRun() ?? new Date()).getTime();
-        const minute = Math.floor(slot / 1000) * 1000;
-        void this.fire(version.workflow, {}, "cron", `cron:${minute}`, minute);
-      });
-      return () => job.stop();
+      try {
+        const job = new Cron(trigger.schedule, { timezone: trigger.timezone ?? "UTC", catch: true }, (self: Cron) => {
+          const slot = (self.currentRun() ?? new Date()).getTime();
+          const minute = Math.floor(slot / 1000) * 1000;
+          void this.fire(version.workflow, {}, "cron", `cron:${minute}`, minute);
+        });
+        return () => job.stop();
+      } catch (error) {
+        return unarmed((error as Error).message);
+      }
     }
     if (trigger.type === "poll") {
+      // A timer given NaN, or more than it can hold, is set to 1 ms: the poll would run a thousand times a second.
+      const ms = trigger.everySeconds * 1000;
+      if (!(ms >= 1 && ms <= MAX_POLL_SECONDS * 1000)) return unarmed(`everySeconds must be a number of seconds up to ${MAX_POLL_SECONDS}, not ${JSON.stringify(trigger.everySeconds) ?? "missing"}`);
       const poll = () => this.poll(version, trigger);
       void poll().catch((error: Error) => this.emit({ type: "error", workflow: version.workflow, message: error.message }));
-      const loop = this.every(trigger.everySeconds * 1000, poll);
+      const loop = this.every(ms, poll);
       return () => loop.stop();
     }
     return () => undefined;

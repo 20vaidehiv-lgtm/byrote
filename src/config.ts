@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AGENTS, installedAgents, isAgent, type AgentId } from "./agents/index.js";
 import { ByroteError } from "./errors.js";
-import type { Effect, Limits, Policy } from "./types.js";
+import { checkPolicy } from "./policy.js";
+import type { Effect, Limits, OnFailure, Policy } from "./types.js";
 
 export interface McpServerConfig {
   command?: string;
@@ -11,6 +12,10 @@ export interface McpServerConfig {
   cwd?: string;
   url?: string;
   headers?: Record<string, string>;
+  /** Connect only to public addresses, checked on every connection: a tenant set this URL, not the operator. */
+  publicOnly?: boolean;
+  /** A tenant's server, set by the platform: the bodies of its error answers never reach the tenant. */
+  tenant?: boolean;
 }
 
 export interface LlmConfig {
@@ -37,14 +42,44 @@ export interface Config {
   retentionDays: number;
   /** `byrote mcp`: one tool per workflow up to `maxTools`, then a search and a run tool. A call answers within `waitSeconds`. */
   mcp: { maxTools: number; waitSeconds: number };
+  /** By workflow name, `*` for the rest: when the script fails, fail the run, or let an agent finish it. */
+  onFailure: Record<string, OnFailure>;
 }
+
+/** `"agent"` for every workflow, or `{ "*": "fail", "nightly-report": "agent" }`. Anything else is refused. */
+export function onFailureMap(value: unknown, where = "onFailure"): Record<string, OnFailure> {
+  if (value === undefined || value === null) return {};
+  const entries = typeof value === "string" ? [["*", value] as const] : typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : null;
+  if (!entries) throw new ByroteError("CONFIG", `${where}: "agent", "fail", or an object of workflow names to "agent" or "fail"`);
+  for (const [name, choice] of entries) {
+    if (choice !== "agent" && choice !== "fail") throw new ByroteError("CONFIG", `${where}.${name}: "agent" or "fail", not ${JSON.stringify(choice)}`);
+  }
+  return Object.fromEntries(entries) as Record<string, OnFailure>;
+}
+
+export const onFailureFor = (config: Pick<Config, "onFailure">, workflow: string): OnFailure => config.onFailure[workflow] ?? config.onFailure["*"] ?? "fail";
 
 export const CONFIG_FILE = "byrote.config.json";
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 export const DEFAULT_LIMITS: Limits = { wallMs: 300_000, memoryMb: 128, maxToolCalls: 200 };
 
-type ConfigFile = Partial<Omit<Config, "root" | "llm" | "limits" | "policy" | "mcp">> & {
+/**
+ * The lower of each limit. What a tenant asks for, and what a version was compiled with, never exceeds the limits
+ * of whoever runs the process: a version keeps its envelope for good, and the config it was compiled under may
+ * have allowed more than this one does.
+ */
+export function capLimits(ceiling: Limits | undefined, asked: Partial<Limits> | undefined): Limits {
+  const limits = { ...DEFAULT_LIMITS, ...ceiling };
+  for (const key of ["wallMs", "memoryMb", "maxToolCalls"] as const) {
+    const value = asked?.[key];
+    if (typeof value === "number" && value >= 1) limits[key] = ceiling ? Math.min(limits[key], value) : value;
+  }
+  return limits;
+}
+
+type ConfigFile = Partial<Omit<Config, "root" | "llm" | "limits" | "policy" | "mcp" | "onFailure">> & {
+  onFailure?: OnFailure | Record<string, OnFailure>;
   mcp?: Partial<Config["mcp"]>;
   llm?: { provider?: LlmConfig["provider"]; model?: string | null; compile?: Partial<LlmConfig>; step?: Partial<LlmConfig>; agent?: Partial<LlmConfig> };
   limits?: Partial<Limits>;
@@ -53,6 +88,7 @@ type ConfigFile = Partial<Omit<Config, "root" | "llm" | "limits" | "policy" | "m
 
 export function loadConfig(root = process.cwd(), env: NodeJS.ProcessEnv = process.env): Config {
   const file = readJson<ConfigFile>(join(root, CONFIG_FILE)) ?? {};
+  checkPolicy(file.policy, `${CONFIG_FILE}, policy`);
   const mcpServers = file.mcpServers ?? readJson<{ mcpServers?: Config["mcpServers"] }>(join(root, ".mcp.json"))?.mcpServers ?? {};
   const role = (name?: "compile" | "step" | "agent"): LlmConfig => {
     const own = name && file.llm?.[name];
@@ -80,6 +116,7 @@ export function loadConfig(root = process.cwd(), env: NodeJS.ProcessEnv = proces
     sandbox: { driver: file.sandbox?.driver ?? "auto" },
     retentionDays: file.retentionDays ?? 30,
     mcp: { maxTools: 10, waitSeconds: 45, ...file.mcp },
+    onFailure: onFailureMap(file.onFailure),
   };
 }
 

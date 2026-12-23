@@ -10,7 +10,7 @@ It fires cron, webhook and poll triggers, continues runs whose process died, app
 
 On Postgres byrote runs on DBOS Transact. Without a URL it uses a SQLite file in `.byrote/`, which is fine for one machine.
 
-Put TLS in front of the webhook port.
+It listens on `127.0.0.1`, so only this machine reaches the webhook port. `--host` or `BYROTE_HOST` sets another address: `0.0.0.0` for every interface, which the Docker image sets. Put TLS in front of the webhook port.
 
 ## Sandbox
 
@@ -41,7 +41,7 @@ The timeline has every step with its duration, tokens and cost. The receipt comp
 Finished runs, and recordings no version uses, are deleted after `retentionDays`. `byrote serve` does it daily, `byrote prune --days 7` does it now. Versions and approvals are kept.
 
 ## Tenants
-
+docs/issue-3-systemd
 Set `BYROTE_TENANT`, or `tenant` in the config. Each process works for one tenant, and every query filters on it.
 
 ## systemd deployment (Ubuntu/Debian)
@@ -101,3 +101,4 @@ Check health and logs:
 curl http://127.0.0.1:8321/healthz
 sudo journalctl -u byrote -f
 ```
+Set `BYROTE_TENANT`, or `tenant` in the config. Each `byrote serve` process works for one tenant, and every query filters on it. To serve every tenant of a platform from one process, use [`byrote server`](/server).

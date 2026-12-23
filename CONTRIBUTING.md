@@ -32,6 +32,14 @@ Install the package the way a stranger would. CI does this on Linux, macOS and W
 3. `npx byrote demo --yes` passes. If it says the sandbox is QuickJS, isolated-vm did not load: find out why before releasing.
 4. `npx byrote doctor` reports no problem.
 
+## Releasing
+
+1. Set the version in `package.json`, and in `sdk/python/pyproject.toml` when the Python SDK changed. Date the CHANGELOG entry. Merge.
+2. Push the tag `v<version>` on that commit. The release workflow tests and packs it, publishes the Python SDK to PyPI when its version is new there, stages the npm package and opens the GitHub release.
+3. Approve the staged npm version: on npmjs.com, or with `npm stage list byrote` and `npm stage approve <id>`. Approving asks for a maintainer's security key. Until then the version is not public on npm. `npm stage` needs a recent npm: `npx npm@latest stage list byrote` works with any.
+
+PyPI has no staging step: when `sdk/python` has a new version, pushing the tag publishes it. What stands between a tag and PyPI is who may push a `v*` tag and whether the `pypi` environment asks for a reviewer, both set in the repository's settings.
+
 ## Rules that do not bend
 
 These hold the promises in the README. A change that needs an exception is the wrong change.
@@ -54,3 +62,7 @@ node bench/agent.mjs --agent yours --runs 3 --save
 ## Style
 
 Small files, no framework. Comments say why. The command line prints facts in plain words. `byrote` is always lowercase.
+
+## Licence
+
+byrote is licensed under Apache-2.0. Anything you submit is accepted under the same licence, as its section 5 says, and you keep your copyright. There is no CLA to sign.

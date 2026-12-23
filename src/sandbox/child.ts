@@ -8,7 +8,9 @@ import type { ChildMessage, HostMessage, Isolate, StartMessage } from "./protoco
 process.env.TZ = "UTC";
 
 let isolate: Isolate | null = null;
-const emit = (message: ChildMessage): void => void process.send!(message);
+// Always a string. Node's IPC acts on its own before any listener sees an object whose `cmd` starts with NODE_
+// (NODE_HANDLE_ACK, NODE_HANDLE_NACK...), and the script can shape what goes out: a string is only ever data.
+const emit = (message: ChildMessage): void => void process.send!(JSON.stringify(message));
 
 function fail(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
@@ -25,7 +27,16 @@ async function start(message: StartMessage): Promise<void> {
     emit({ t: "unavailable", message: (error as Error).message });
     return;
   }
-  await isolate.start(assemble(message.js, message.input, message.now, message.seed), (json) => emit(JSON.parse(json) as ChildMessage));
+  await isolate.start(assemble(message.js, message.input, message.now, message.seed), (json) => {
+    // The script shapes this string. What is not JSON is the script's failure, not the child's; the host checks the rest.
+    let message: ChildMessage;
+    try {
+      message = JSON.parse(json) as ChildMessage;
+    } catch {
+      return fail(new Error("the script sent a malformed message"));
+    }
+    emit(message);
+  });
 }
 
 process.on("message", (message: HostMessage) => {
